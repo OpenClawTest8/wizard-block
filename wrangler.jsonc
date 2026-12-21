@@ -1,0 +1,8 @@
+{
+  // Nur für Vorschauen der App-Fabrik. Die Testversion selbst läuft weiter über GitHub Pages.
+  "name": "wizard-block-vorschau",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "workers_dev": true,
+  "preview_urls": true
+}

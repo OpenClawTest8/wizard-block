@@ -1,0 +1,11 @@
+{
+  "app": "wizard-block",
+  "art": "web-statisch",
+  "einrichten": "pip install --break-system-packages playwright",
+  "starten": "python3 -m http.server 8080",
+  "pruefen": "python3 pruefungen/pruefen.py --bilder /tmp/bilder",
+  "gleichhalten": "index.html, die Rechtstexte und manifest.webmanifest sind in app/www immer derselbe Stand",
+  "version": "APP_VERSION in index.html, VERSION in sw.js bei jeder Änderung hochzählen",
+  "live": "https://openclawtest8.github.io/wizard-block/",
+  "liveZweig": "main"
+}

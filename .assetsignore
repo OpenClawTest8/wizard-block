@@ -1,0 +1,11 @@
+.git
+.fabrik
+app
+appstore
+pruefungen
+README.md
+wrangler.jsonc
+.assetsignore
+.nojekyll
+node_modules
+.wrangler

@@ -9,3 +9,5 @@ Inoffizielle Fan-App ohne Verbindung zu Spieleverlagen.
 - Wurzelverzeichnis: Web-App und Rechtstexte für GitHub Pages
 - `appstore/`: Unterlagen und Screenshots für App Store Connect
 - `app/`: Capacitor-Projekt für App Store und Play Store, Anleitung in `app/ANLEITUNG.md`
+- `pruefungen/`: automatische Prüfungen, Aufruf `python3 pruefungen/pruefen.py`
+- `.fabrik/setup.json`: Angaben für die App-Fabrik (Repository `app-fabrik`), `wrangler.jsonc`: Vorschau je Zweig
