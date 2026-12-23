@@ -88,6 +88,9 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .lst .it .s{font-size:13px;color:var(--muted);margin-top:2px}
 .lst .it .r{margin-left:auto;text-align:right;font-weight:700}
 .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14.5px}
+.leer{padding:0;overflow:hidden}
+.leer img{display:block;width:100%;height:auto;aspect-ratio:3/2;background:#22252C}
+.leer .empty{padding:14px 10px 16px}
 
 /* Setup */
 .eds{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -860,7 +863,7 @@ function homeHTML() {
   }
   h += installHintHTML();
   h += `<div class="sec">Letzte Spiele ${store.history.length ? '<a data-act="clearhist">Leeren</a>' : ''}</div>`;
-  if (!store.history.length) h += `<div class="card"><div class="empty">Abgeschlossene Spiele erscheinen hier.</div></div>`;
+  if (!store.history.length) h += `<div class="card leer"><img src="bilder/leerer-verlauf.webp" width="960" height="640" alt="" decoding="async"><div class="empty">Abgeschlossene Spiele erscheinen hier.</div></div>`;
   else {
     h += `<div class="card lst" style="padding:4px 14px">` + store.history.slice(0, 25).map((hg, k) => {
       const rk = ranking(hg), w = hg.players[rk[0].i];
@@ -1715,7 +1718,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);

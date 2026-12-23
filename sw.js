@@ -1,9 +1,10 @@
 // Stichblock: Offline-Speicher. Bei jeder neuen Version VERSION erhöhen.
 const NAME = 'wizard-block-';
-const VERSION = NAME + 'v8';
+const VERSION = NAME + 'v9';
 const FILES = ['./index.html', './datenschutz.html', './nutzungsbedingungen.html', './impressum.html', './support.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-32.png',
-  './fonts/plus-jakarta-sans-latin-wght-normal.woff2', './fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2'];
+  './fonts/plus-jakarta-sans-latin-wght-normal.woff2', './fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2',
+  './bilder/leerer-verlauf.webp'];
 const APP = './index.html';
 
 // Platz einer Seite im Speicher: ohne Anhang (?x=1), mit und ohne .html. Unbekannte Seiten haben keinen.
