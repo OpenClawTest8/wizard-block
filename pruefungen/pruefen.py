@@ -211,5 +211,98 @@ with sync_playwright() as p:
     for k in range(2):
         heim(pg); tipp(pg, 'resumepaused'); tipp(pg, 'confirmbids'); tipp(pg, 'tab', 1); ok(not pg.js, f'und lassen sich weiterspielen ({k + 1})' + ': '.join([''] + pg.js[:2]))
     pg.context.close()
+    # 8. Die Leiste „Runde, Tabelle“ liegt nie über Spielern oder Knöpfen (WB-002)
+    BAU8 = """() => {
+      window.leiste = () => document.querySelector('.nav').getBoundingClientRect();
+      // Spiel wie aus der App: n Spieler, Runde nr, Vorhersage oder Stiche
+      window.spiel8 = o => { const g = partie(500, { edition: o.ed || 'classic', mode: o.mode, laeuft: true, runden: o.runden || 1, namen: (o.lang ? ['Maximiliane-Sofi', 'Bartholomäus-Jan', 'Friederike-Luise'] : ['Anna', 'Ben', 'Clara', 'Dora', 'Emil', 'Fritz', 'Gerda', 'Hans', 'Ida', 'Jörg']).slice(0, o.n || 3) });
+        if (!o.runden) { g.rounds = [newRound(g, 0)]; g.current = 0; }
+        Object.assign(g, { plusMinus: !!o.pm, hellsehen: !!o.hell, bidMode: o.bid || 'open' }); const rd = g.rounds[g.current]; rd.phase = o.phase || 'bid';
+        if (rd.bids && (o.phase === 'tricks' || o.pm)) rd.bids = rd.bids.map(() => 0);
+        if (o.minus) g.rounds.forEach((r, k) => { if (r.done && r.bids) { r.bids = r.bids.map(() => cardsIn(g, k)); r.tricks = r.tricks.map(() => 0); } });
+        store.game = g; ui.screen = 'game'; ui.tab = 'round'; ui.sheet = null; ui.view = null; save(); render(); window.scrollTo(0, 0); };
+      window.name8 = e => (e.dataset.act || e.className) + (e.dataset.i || '');
+      // Knöpfe ganz über der Leiste, an deren Mitte etwas anderes liegt, und Stellen der Leiste, an denen Inhalt liegt
+      window.verdeckt = () => { const top = leiste().top, f = [];
+        document.querySelectorAll('#app [data-act]').forEach(e => { if (e.closest('.nav') || e.disabled) return; const r = e.getBoundingClientRect(); if (r.top < 0 || r.bottom > top || !r.width) return;
+          const x = r.left + r.width / 2, y = r.top + r.height / 2; if (x < 0 || x > innerWidth) return; const t = document.elementFromPoint(x, y); if (!t || t.closest('[data-act]') !== e) f.push(name8(e)); });
+        for (let y = top + 1; y < innerHeight; y += 7) for (let x = 1; x < innerWidth; x += 13) { const t = document.elementFromPoint(x, y); if (!t || !t.closest('.nav, #adbar')) { f.push('Inhalt neben der Leiste bei ' + x + ',' + Math.round(y)); y = 1e5; break; } }
+        return f; };
+      window.sitz = () => { const l = leiste(), w = document.getElementById('adbar').getBoundingClientRect(); return l.left === 0 && l.right === document.documentElement.clientWidth && Math.abs(l.bottom - (w.height ? w.top : innerHeight)) < 0.6; };
+      window.zeilen8 = () => [...document.querySelectorAll('.pl, .exw')];
+    }"""
+    def neu8(breite, hoehe, premium, thema='dark'):
+        c = b.new_context(viewport={'width': breite, 'height': hoehe}, has_touch=True, is_mobile=breite < 1000, locale='de-DE', reduced_motion='reduce'); pg = c.new_page(); pg.js = []
+        pg.on('pageerror', lambda e: pg.js.append(str(e))); pg.goto(URL); pg.evaluate("([t, p]) => { store.theme = t; store.premiumTest = p; save(); }", [thema, premium]); lade(pg); pg.evaluate(BAU8); return pg
+    def scroll8(pg):
+        """Alle Scrollstellen: Knöpfe frei, kein Inhalt in der Leiste, ihr Bild bleibt Punkt für Punkt gleich"""
+        ende = pg.evaluate('document.documentElement.scrollHeight - innerHeight'); f = []; bilder = set()
+        for y in sorted({*range(0, max(ende, 0) + 1, 90), max(ende, 0)}):
+            pg.evaluate('y => window.scrollTo(0, y)', y); f += [f'{x} bei {y}' for x in pg.evaluate('verdeckt()')]
+            top = pg.evaluate('leiste().top'); v = pg.viewport_size
+            bilder.add(pg.screenshot(clip={'x': 0, 'y': top, 'width': v['width'], 'height': v['height'] - top}))
+        if len(bilder) > 1: f.append('Inhalt scheint durch')
+        for k in range(pg.evaluate('zeilen8().length')):
+            pg.evaluate("k => zeilen8()[k].scrollIntoView({ block: 'center' })", k)
+            if not pg.evaluate("k => { const r = zeilen8()[k].getBoundingClientRect(); return r.top >= 0 && r.bottom <= leiste().top; }", k): f.append(f'Zeile {k + 1} nie ganz sichtbar')
+        pg.evaluate('window.scrollTo(0, 1e6)')
+        if pg.evaluate("ui.tab === 'round' && [...document.querySelectorAll('#app .btn, #app .hint, #app .linkbtn')].some(e => e.getBoundingClientRect().bottom > leiste().top)"): f.append('Ende der Seite verdeckt')
+        if pg.evaluate('document.documentElement.scrollWidth > innerWidth'): f.append('ragt seitlich heraus')
+        pg.evaluate('window.scrollTo(0, 0)'); return f
+    def frei8(pg, was):
+        f = scroll8(pg); ok(not f, was + (': ' + ', '.join(f[:4]) if f else ''))
+    for premium in [False, True]:
+        art = 'ohne Werbung' if premium else 'mit Werbung'
+        pg = neu8(390, 844, premium)
+        for ed in ['classic', 'jubi', 'junior']:
+            for phase in ['bid', 'tricks']:
+                for o in [{}, {'pm': 1, 'lang': 1, 'runden': 9, 'minus': 1}]:
+                    pg.evaluate('o => spiel8(o)', {'ed': ed, 'phase': phase, **o}); was = f'{ed} {phase}{" mit allen Merkmalen" if o else ""}, {art}'
+                    m = pg.evaluate("(() => { const z = zeilen8().map(e => e.getBoundingClientRect()); return [z.length, z.every(r => r.top >= 0 && r.bottom <= leiste().top), Math.round(leiste().top - z[z.length - 1].bottom)]; })()")
+                    ok(m[:2] == [3, True], f'AK-1: alle drei Zeilen ohne Scrollen ganz zu sehen, {was} ({m[2]} px Luft)')
+                    if o: continue
+                    feld = 'bids' if phase == 'bid' else 'tricks'; gut = True
+                    for i in range(3):
+                        for act, soll in [('inc', 1), ('dec', 0)]:
+                            if not gut: break  # ein Tipp daneben hat schon etwas anderes geöffnet
+                            pg.evaluate("([i, f]) => { store.game.rounds[store.game.current][f][i] = 0; }", [i, feld]) if act == 'inc' else None
+                            r = pg.locator(f'.stp [data-act="{act}"][data-i="{i}"]').bounding_box(); pg.touchscreen.tap(r['x'] + r['width'] / 2, r['y'] + r['height'] / 2); pg.wait_for_timeout(30)
+                            gut = gut and pg.evaluate("([i, f]) => store.game.rounds[store.game.current][f][i]", [i, feld]) == soll
+                    ok(gut and pg.evaluate('scrollY') == 0, f'AK-1: jedes Plus und Minus lässt sich antippen, {was}')
+        ok(not pg.js, f'AK-1: keine Fehler, {art}' + ': '.join([''] + pg.js[:2])); pg.context.close()
+        for hoehe in [844, 664]:
+            pg = neu8(390, hoehe, premium)
+            for o in [{'n': 3}, {'n': 3, 'phase': 'tricks', 'ed': 'jubi'}, {'n': 6}, {'n': 10, 'phase': 'tricks', 'runden': 2}, {'n': 3, 'ed': 'extreme'}, {'n': 5, 'ed': 'extreme'}, {'n': 4, 'bid': 'hidden'}, {'n': 3, 'bid': 'secret', 'phase': 'tricks'}, {'n': 3, 'hell': 1}]:
+                pg.evaluate('o => spiel8(o)', o); frei8(pg, f'AK-2 bis AK-4: {" ".join(f"{k}={v}" for k, v in o.items())}, 390 x {hoehe}, {art}')
+            pg.evaluate("spiel8({ n: 6, runden: 9 })"); tipp(pg, 'tab', 1); frei8(pg, f'AK-2, AK-3: Tabelle, 390 x {hoehe}, {art}'); ok(pg.evaluate('sitz()'), f'AK-5: Leiste sitzt ohne Lücke, 390 x {hoehe}, {art}')
+            pg.context.close()
+    for hoehe in [844, 664]:
+        pg = neu8(390, hoehe, False); pg.evaluate("spiel8({ n: 4 })"); vorher = pg.evaluate('leiste().bottom')
+        tipp(pg, 'inc'); pg.locator('#adbar [data-act="paywall"]').click(); pg.wait_for_timeout(100); tipp(pg, 'premtest'); pg.wait_for_timeout(400); pg.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
+        gleich([pg.evaluate('leiste().bottom'), pg.evaluate('sitz()')], [hoehe, True], f'AK-5: Werbung verschwindet, die Leiste sitzt am unteren Rand, 390 x {hoehe}'); frei8(pg, f'AK-5: danach nichts verdeckt, 390 x {hoehe}')
+        pg.evaluate("() => { store.premiumTest = false; save(); applyAds(); render(); }"); gleich([pg.evaluate('leiste().bottom'), pg.evaluate('sitz()')], [vorher, True], f'AK-5: Werbung erscheint, die Leiste sitzt wieder darüber, 390 x {hoehe}'); frei8(pg, f'AK-5: auch dann nichts verdeckt, 390 x {hoehe}')
+        werte = pg.evaluate('JSON.stringify(store.game)'); tipp(pg, 'tab', 1); ok(pg.locator('.pl').count() == 0 and pg.locator('.nav .on').inner_text().strip() == 'Tabelle', f'AK-6: Tabelle ist da und erkennbar aktiv, 390 x {hoehe}')
+        tipp(pg, 'tab', 0); ok(pg.locator('.nav .on').inner_text().strip() == 'Runde' and pg.evaluate('JSON.stringify(store.game)') == werte and pg.locator('.pl').count() == 4, f'AK-6: zurück in der Runde sind alle Eingaben da, 390 x {hoehe}')
+        ok(pg.evaluate("[...document.querySelectorAll('.nav button')].every(e => e.getBoundingClientRect().height >= 44)"), f'Knöpfe der Leiste sind mindestens 44 px hoch, 390 x {hoehe}')
+        lade(pg); pg.evaluate(BAU8); ok(pg.evaluate('JSON.stringify(store.game)') == werte, f'AK-7: laufendes Spiel ist nach dem Laden unverändert, 390 x {hoehe}'); ok(not pg.js, 'AK-5 bis AK-7: keine Fehler' + ': '.join([''] + pg.js[:2])); pg.context.close()
+    # Randfälle: andere Fenster, höhere Werbefläche, unterer Sicherheitsrand, Meldungen
+    for breite, hoehe in [(320, 568), (375, 667), (430, 932), (1280, 800), (844, 390)]:
+        pg = neu8(breite, hoehe, False, 'light')
+        for o in [{'n': 3, 'pm': 1, 'lang': 1, 'runden': 9, 'minus': 1}, {'n': 6, 'phase': 'tricks', 'runden': 9}, {'n': 5, 'ed': 'extreme', 'runden': 3}]:
+            pg.evaluate('o => spiel8(o)', o); frei8(pg, f'{breite} x {hoehe}: nichts verdeckt, {o.get("ed", "classic")} mit {o["n"]} Spielern')
+        pg.context.close()
+    for premium, ad, rand in [(False, 90, 0), (False, 60, 34), (True, 0, 34)]:
+        pg = neu8(390, 844, premium); pg.evaluate("([a, r]) => { const s = document.documentElement.style; if (a) s.setProperty('--ad', a + 'px'); s.setProperty('--safe-b', r + 'px'); spiel8({ n: 6 }); }", [ad, rand])
+        was = f'Werbefläche {ad} px, Sicherheitsrand {rand} px'; ok(pg.evaluate('sitz()') and pg.evaluate("document.querySelector('.nav button').getBoundingClientRect().bottom") <= 844 - ad - rand, f'{was}: Leiste sitzt richtig'); frei8(pg, f'{was}: nichts verdeckt')
+        for text in ['Kurze Meldung', 'Eine lange Meldung, die über mehrere Zeilen geht und trotzdem frei über der Leiste stehen muss']:
+            pg.evaluate('t => toast(t)', text); ok(pg.evaluate("document.querySelector('.toast').getBoundingClientRect().bottom <= leiste().top"), f'{was}: Meldung steht über der Leiste ({len(text)} Zeichen)')
+        pg.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())"); tipp(pg, 'menu')
+        ok(pg.evaluate("!!document.elementFromPoint(195, leiste().top + 20).closest('.ov')"), f'{was}: offenes Fenster liegt über der Leiste'); pg.context.close()
+    if BILDER:
+        for thema in ['dark', 'light']:
+            for premium in [False, True]:
+                pg = neu8(390, 844, premium, thema); art = 'premium' if premium else 'werbung'
+                for n, o in [('vorhersage', {'pm': 1, 'runden': 2}), ('stiche', {'phase': 'tricks', 'lang': 1, 'runden': 9, 'minus': 1}), ('extreme', {'ed': 'extreme'})]: pg.evaluate('o => spiel8(o)', o); bild7(pg, f'wb002_{thema}_{art}_{n}')
+                pg.evaluate("spiel8({ n: 6, runden: 9 })"); pg.evaluate('window.scrollTo(0, 230)'); bild7(pg, f'wb002_{thema}_{art}_gescrollt'); tipp(pg, 'tab', 1); bild7(pg, f'wb002_{thema}_{art}_tabelle'); pg.context.close()
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
