@@ -111,5 +111,105 @@ with sync_playwright() as p:
     ok('andere-app' in namen, 'Offline-Speicher anderer Apps bleibt erhalten'); ok('wizard-block-v0' not in namen, 'alter eigener Offline-Speicher wird aufgeräumt'); c.close()
     for f in ['datenschutz.html', 'impressum.html', 'nutzungsbedingungen.html', 'support.html']:
         pg = b.new_page(); r = pg.goto(URL + f); ok(r.ok and len(pg.inner_text('body')) > 200, f'{f} ist erreichbar'); pg.close()
+    # 7. Kein Spiel geht verloren (WB-003)
+    # Partien wie aus der App: alle Ausgaben, laufend, beendet und vorzeitig gewertet, dazu beschädigte
+    BAU = """() => {
+      window.partie = (nr, o = {}) => { const ed = o.edition || 'classic', namen = o.namen || ['Anna', 'Ben', 'Clara'], n = namen.length;
+        const g = { id: 'p' + nr, created: 1700000000000 + nr * 1000, edition: ed, mode: o.mode || 'standard', bidMode: 'open', plusMinus: false, hellsehen: false, bomb: ed === 'jubi', cloud: ed === 'jubi',
+          extremeLong: false, extremeBase5: false, players: namen.map((x, i) => ({ name: x, color: COLORS[i] })), firstDealer: 0, rounds: [], current: 0 };
+        tagPlayers(g.players); const anz = o.runden || 2;
+        for (let r = 0; r < anz; r++) { const rd = newRound(g, r); rd.done = true; rd.phase = 'tricks'; if (ed !== 'extreme') rd.tricks = rd.tricks.map((_, i) => i ? 0 : cardsIn(g, r)); g.rounds.push(rd); }
+        if (o.laeuft) { g.current = anz; g.rounds.push(newRound(g, anz)); } else { g.current = o.vorzeitig ? anz : anz - 1; g.finished = g.created + 500; }
+        return g; };
+      window.viele = (von, bis, o) => Array.from({ length: bis - von }, (_, k) => partie(von + k, o));
+      window.sicherung = d => JSON.stringify(Object.assign({ app: 'wizard-block', format: 1, history: [], game: null, paused: [] }, d));
+      window.kaputt = () => { const m = f => { const g = partie(900 + Math.random()); f(g); return g; };
+        return [null, 7, 'x', {}, [], m(g => delete g.players), m(g => g.players = []), m(g => g.players.length = 2), m(g => g.players[1] = null), m(g => delete g.players[0].name), m(g => g.edition = 'unbekannt'), m(g => g.edition = 'constructor'),
+          m(g => delete g.rounds), m(g => g.rounds = []), m(g => g.rounds[0] = null), m(g => delete g.rounds[0].bids), m(g => g.rounds[1].tricks = [1]), m(g => g.rounds[0].tricks[1] = null), m(g => g.rounds[0].bids[0] = '<b>1</b>'), m(g => g.current = 9), m(g => { g.edition = 'extreme'; delete g.rounds[0].ex; })]; };
+      window.kaputtLaeuft = () => { const m = f => { const g = partie(950 + Math.random(), { laeuft: true }); f(g); return g; }; return [m(g => g.current = 3), m(g => delete g.current), m(g => g.rounds.pop())]; };
+    }"""
+    def neu7(stand=None, thema='dark', mitte=''):
+        """Frisches Gerät, auf Wunsch mit Spielstand (JavaScript-Ausdruck), geladen wie bei einem echten Start"""
+        c = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, locale='de-DE'); pg = c.new_page(); pg.js = []
+        pg.on('pageerror', lambda e: pg.js.append(str(e))); pg.goto(URL); pg.evaluate(BAU)
+        if stand: pg.evaluate("s => localStorage.setItem('wizard-block-v1', JSON.stringify(Object.assign({}, store, s)))", pg.evaluate(f'() => ({{ theme: "{thema}", ...({stand}) }})')); lade(pg)
+        return pg
+    def lade(pg): pg.reload(); pg.wait_for_timeout(200); pg.evaluate(BAU)
+    def tipp(pg, act, k=0): pg.locator(f'#app [data-act="{act}"], #layer [data-act="{act}"]').nth(k).click(); pg.wait_for_timeout(120)
+    def heim(pg): pg.evaluate("() => { ui.sheet = null; ui.view = null; ui.screen = 'home'; render(); }"); pg.wait_for_timeout(250)
+    def zahl(pg): return pg.evaluate("() => { const s = JSON.parse(localStorage.getItem('wizard-block-v1')); return [s.history.length, s.paused.length, s.game ? s.game.id : null]; }")
+    def spiele_ein(pg, ausdruck):
+        pg.evaluate(f'() => {{ window.datei = {ausdruck}; }}'); text = pg.evaluate('datei')
+        pg.evaluate("() => { document.querySelectorAll('.toast').forEach(t => t.remove()); }")
+        pg.set_input_files('#importfile', {'name': 's.json', 'mimeType': 'application/json', 'buffer': text.encode()}); pg.wait_for_timeout(350)
+        return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else '(keine Meldung)'
+    def start_ok(pg): return pg.get_by_text('Letzte Spiele').count() == 1 and not pg.js
+    def gleich(ist, soll, was): ok(ist == soll, was + ('' if ist == soll else f' (ist {ist}, erwartet {soll})'))
+    def bild7(pg, n):
+        if BILDER: BILDER.mkdir(parents=True, exist_ok=True); pg.wait_for_timeout(500); pg.screenshot(path=str(BILDER / f'{n}.png'))
+
+    pg = neu7("{ game: partie(1, { laeuft: true, namen: ['Dora', 'Emil', 'Fritz'] }), history: viele(10, 13) }"); heim(pg)
+    vorher = pg.evaluate('JSON.stringify(store.game)')
+    tipp(pg, 'viewhist'); tipp(pg, 'rematch'); gleich(pg.evaluate('store.game.players.map(p => p.name).join()'), 'Anna,Ben,Clara', 'AK-1: Revanche startet')
+    revanche = pg.evaluate('store.game.id'); heim(pg)
+    ok(pg.get_by_text('Unterbrochen').count() == 1 and pg.get_by_text('Dora, Emil, Fritz').count() == 1, 'AK-1: das laufende Spiel steht unter „Unterbrochen“')
+    lade(pg); heim(pg)
+    if pg.locator('[data-act="resumepaused"]').count():
+        tipp(pg, 'resumepaused'); ok(pg.evaluate('JSON.stringify(store.game)') == vorher, 'AK-2: das unterbrochene Spiel geht unverändert weiter')
+        gleich(pg.evaluate('store.paused.map(g => g.id)'), [revanche], 'AK-2: dafür ist die Revanche unterbrochen')
+    else: ok(False, 'AK-2: es gibt nichts zum Weiterspielen')
+    pg.context.close()
+    pg = neu7("{ history: viele(10, 12) }"); tipp(pg, 'viewhist'); tipp(pg, 'rematch'); gleich(zahl(pg)[:2], [2, 0], 'Revanche ohne laufendes Spiel: nichts kommt unter „Unterbrochen“')
+    pg.evaluate("() => { store.game.rounds[0].done = true; store.game.rounds[0].tricks = [1, 0, 0]; finishGame(); }"); tipp(pg, 'rematch'); gleich(zahl(pg)[:2], [3, 0], 'Revanche nach dem Ende: die Partie steht genau einmal im Verlauf'); pg.context.close()
+
+    pg = neu7("{ history: viele(0, 60).reverse(), game: partie(99, { laeuft: true }) }")
+    pg.evaluate('finishGame()'); heim(pg); gleich(pg.locator('.kpis b').first.inner_text(), '61', 'AK-3: nach 60 Partien und einer weiteren zeigt die Startseite 61'); lade(pg); gleich(zahl(pg)[0], 61, 'AK-3: auch nach dem Neuladen')
+    ok(start_ok(pg), 'AK-3: vorzeitig gewertete Partie gilt nicht als beschädigt'); pg.context.close()
+    pg = neu7("{ history: viele(0, 200).reverse(), game: partie(999, { laeuft: true }) }"); pg.evaluate('finishGame()'); pg.wait_for_timeout(150)
+    gleich([zahl(pg)[0], pg.evaluate('store.history[0].id'), pg.evaluate('store.history[199].id')], [200, 'p999', 'p1'], 'Verlauf hält 200, die älteste fällt heraus')
+    ok('älteste' in (pg.locator('.toast').inner_text() if pg.locator('.toast').count() else ''), 'und eine Meldung sagt es'); pg.context.close()
+
+    pg = neu7("{ paused: viele(0, 10, { laeuft: true }), game: partie(99, { laeuft: true }) }"); heim(pg); tipp(pg, 'newgame'); heim(pg)
+    gleich(pg.locator('[data-act="resumepaused"]').count(), 11, 'AK-4: elf Spiele stehen unter „Unterbrochen“'); lade(pg); gleich(pg.locator('[data-act="resumepaused"]').count(), 11, 'AK-4: auch nach dem Neuladen')
+    ok(pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'viele unterbrochene Spiele passen in 390 px'); pg.context.close()
+
+    for thema in ['dark', 'light']:
+        pg = neu7("{ history: viele(0, 2) }", thema)
+        m = spiele_ein(pg, "sicherung({ history: [...viele(20, 32), ...kaputt()], paused: [...viele(40, 42, { laeuft: true }), ...kaputtLaeuft()], game: { id: 'k' } })")
+        gleich(re.findall(r'\d+', m), ['14', '25'], f'AK-5: Meldung nennt 14 übernommene und 25 beschädigte, {thema} („{m}“)')
+        k = pg.locator('.toast').evaluate("t => { const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && t.scrollWidth <= t.clientWidth + 1; }") if pg.locator('.toast').count() else False
+        ok(k, f'AK-5: Meldung ist bei 390 px ganz lesbar, {thema}'); bild7(pg, f'wb003_{thema}_meldung')
+        ok(start_ok(pg), f'AK-5: Startseite öffnet sich, {thema}'); lade(pg); heim(pg); ok(start_ok(pg), f'AK-5: auch nach dem Neuladen, {thema}'); gleich(zahl(pg), [14, 1, 'p40'], f'AK-5: die brauchbaren sind da, {thema}')
+        ok(pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'AK-5: Startseite passt in 390 px, {thema}'); bild7(pg, f'wb003_{thema}_start'); pg.context.close()
+
+    pg = neu7("{ history: viele(0, 2), game: partie(5, { laeuft: true }), paused: viele(6, 8, { laeuft: true }), lastNames: ['Anna'] }"); vorher = pg.evaluate("localStorage.getItem('wizard-block-v1')")
+    for was, d in [('nur beschädigte', "sicherung({ history: kaputt(), paused: kaputtLaeuft(), game: {}, lastNames: 5 })"), ('Verlauf ist keine Liste', "sicherung({ history: { a: 1 }, paused: 'x' })"), ('Diagnosecode beschädigt', "encodeGame({ id: 'k' })")]:
+        m = spiele_ein(pg, d); ok('ichts übernommen' in m, f'AK-6: {was}: Meldung sagt, dass nichts übernommen wurde („{m}“)'); ok(pg.evaluate("localStorage.getItem('wizard-block-v1')") == vorher, f'AK-6: {was}: alles unverändert')
+    for was, d, soll in [('keine Sicherung', "'{\"a\":1}'", 'Keine Wizard-Block-Sicherung'), ('leere Datei', "''", 'Datei konnte nicht gelesen werden'), ('null', "'null'", 'Keine Wizard-Block-Sicherung')]:
+        gleich(spiele_ein(pg, d), soll, f'{was}: Meldung wie bisher'); ok(pg.evaluate("localStorage.getItem('wizard-block-v1')") == vorher, f'{was}: alles unverändert')
+    ok(not pg.js, 'AK-6: keine Fehler' + ': '.join([''] + pg.js[:2]))
+    gleich(spiele_ein(pg, "'Feedback\\n\\nDiagnosecode:\\n' + encodeGame(partie(70, { laeuft: true, namen: ['Jörg', 'Ben', 'Zoë'] }))"), '1 Spiel wiederhergestellt', 'Diagnosecode lässt sich einspielen'); gleich(zahl(pg), [2, 3, 'p5'], 'und das laufende Spiel bleibt'); pg.context.close()
+
+    pg = neu7("{ history: [partie(1), ...kaputt(), partie(2)], paused: [...kaputtLaeuft(), partie(3, { laeuft: true })], game: { id: 'k', players: 5 }, lastNames: [5, null, 'Anna'] }")
+    ok(start_ok(pg), 'AK-7: Startseite öffnet sich trotz beschädigter Einträge auf dem Gerät' + ': '.join([''] + pg.js[:2])); gleich(zahl(pg), [2, 1, None], 'AK-7: alle übrigen Spiele sind da')
+    ok('25 beschädigte' in (pg.locator('.toast').inner_text() if pg.locator('.toast').count() else ''), 'AK-7: eine Meldung nennt die entfernten Einträge'); lade(pg); ok(start_ok(pg) and not pg.locator('.toast').count(), 'AK-7: danach startet die App ohne Meldung')
+    tipp(pg, 'newgame'); ok(not pg.js, 'AK-7: neues Spiel lässt sich anlegen'); pg.context.close()
+    pg = neu7("{ history: null, paused: 'x', game: 0 }"); ok(start_ok(pg), 'AK-7: auch wenn ganze Listen beschädigt sind' + ': '.join([''] + pg.js[:2])); pg.context.close()
+
+    pg = neu7(); m = spiele_ein(pg, "sicherung({ history: viele(0, 250) })"); gleich(re.findall(r'\d+', m), ['200', '50', '200'], f'AK-8: 200 übernommen, 50 nicht („{m}“)')
+    gleich([zahl(pg)[0], pg.evaluate('store.history[0].id'), pg.evaluate('store.history[199].id')], [200, 'p249', 'p50'], 'AK-8: die 200 neuesten bleiben')
+    m = spiele_ein(pg, "sicherung({ history: viele(0, 250) })"); gleich(zahl(pg)[0], 200, 'AK-8: noch einmal eingespielt ohne Doppelte'); ok('wiederhergestellt' not in m and '50' in m, f'AK-8: Meldung beim zweiten Mal („{m}“)')
+    m = spiele_ein(pg, "sicherung({ history: viele(300, 310) })"); gleich(re.findall(r'\d+', m), ['10', '10'], f'AK-8: Meldung nennt auch vorhandene Spiele, die herausfallen („{m}“)'); pg.context.close()
+    pg = neu7(); spiele_ein(pg, "sicherung({ history: viele(0, 3) })"); gleich(spiele_ein(pg, "sicherung({ history: viele(0, 3) })"), 'Alles war schon vorhanden', 'dieselbe Sicherung zweimal: Meldung wie bisher'); gleich(zahl(pg)[0], 3, 'dieselbe Sicherung zweimal: keine Doppelten'); pg.context.close()
+
+    alles = """{ history: [partie(1, { runden: 20 }), partie(2, { edition: 'jubi' }), partie(3, { edition: 'junior', runden: 8 }), partie(4, { edition: 'extreme', runden: 6 }), partie(5, { mode: 'einfarbig' }), partie(6, { mode: 'maximus', runden: 5 }), partie(7, { vorzeitig: true }), partie(8, { namen: 'ABCDEFGHIJ'.split(''), runden: 6 })],
+      paused: ['classic', 'jubi', 'junior', 'extreme'].map((e, i) => partie(20 + i, { edition: e, laeuft: true })), game: partie(30, { edition: 'jubi', laeuft: true }) }"""
+    pg = neu7(alles); vorher = pg.evaluate("localStorage.getItem('wizard-block-v1')"); lade(pg)
+    ok(pg.evaluate("localStorage.getItem('wizard-block-v1')") == vorher and pg.evaluate('JSON.stringify(store)') == vorher, 'AK-9: Partien aller Ausgaben bleiben beim Laden Zeichen für Zeichen gleich'); ok(not pg.locator('.toast').count() and not pg.js, 'AK-9: ohne Meldung und Fehler'); pg.context.close()
+    alt = "[partie(50, { edition: 'jubi', laeuft: true }), partie(51, { laeuft: true })].map(g => { g.players.forEach(p => { delete p.tag; delete p.color; }); delete g.firstDealer; g.rounds.forEach(r => { delete r.cloud; delete r.bomb; delete r.tipped; delete r.trump; delete r.ex; }); return g; })"
+    pg = neu7(); m = spiele_ein(pg, f"sicherung({{ history: [partie(1)], paused: {alt} }})"); gleich(m, '3 Spiele wiederhergestellt', 'Partien ohne später ergänzte Angaben gelten als vollständig')
+    for k in range(2):
+        heim(pg); tipp(pg, 'resumepaused'); tipp(pg, 'confirmbids'); tipp(pg, 'tab', 1); ok(not pg.js, f'und lassen sich weiterspielen ({k + 1})' + ': '.join([''] + pg.js[:2]))
+    pg.context.close()
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
