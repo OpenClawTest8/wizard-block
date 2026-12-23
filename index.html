@@ -408,6 +408,7 @@ button:active{transform:scale(.97)}
 .ihint .tx{flex:1;font-size:13px;line-height:1.4;color:var(--ink2)}
 .ihint .tx b{display:block;color:var(--ink);font-size:14.5px}
 .toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 96px);transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--bg);font-weight:650;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:toast 2.6s var(--e-out) forwards;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
+.toast.long{white-space:normal;width:max-content;max-width:min(340px,90vw);border-radius:20px;text-align:center;line-height:1.4;animation-duration:6s}
 @keyframes toast{0%{opacity:0;transform:translate(-50%,16px)}10%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,8px)}}
 .fb textarea{width:100%;min-height:120px;border:0;border-radius:var(--r-md);background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:14px;box-shadow:var(--shadow);resize:none;outline:none;-webkit-user-select:text;user-select:text}
 .vers{text-align:center;color:var(--muted);font-size:12px;margin-top:14px}
@@ -641,6 +642,46 @@ let store = { setup: null, game: null, history: [], lastNames: [] };
 try { const raw = localStorage.getItem(LS); if (raw) store = Object.assign(store, JSON.parse(raw)); } catch (e) {}
 function save() { try { localStorage.setItem(LS, JSON.stringify(store)); } catch (e) {} }
 
+/* Ist eine Partie vollständig? Geprüft wird beim Start der App und vor dem Einspielen einer Sicherung. */
+const HIST_MAX = 200; // so viele beendete Spiele hält der Verlauf, unterbrochene haben keine Grenze
+function gameOk(g, finished) {
+  if (!g || typeof g !== 'object' || !Object.keys(EDITIONS).includes(g.edition)) return false;
+  const ed = EDITIONS[g.edition], ps = g.players, rs = g.rounds;
+  if (!Array.isArray(ps) || ps.length < ed.min || ps.length > ed.max) return false;
+  if (!ps.every(p => p && typeof p.name === 'string' && p.name.trim())) return false;
+  if (!Array.isArray(rs) || !rs.length) return false;
+  const row = (a, open) => Array.isArray(a) && a.length === ps.length && a.every(v => Number.isInteger(v) || (open && v === null));
+  if (!rs.every(rd => {
+    if (!rd || typeof rd !== 'object') return false;
+    const open = !rd.done || g.edition === 'extreme'; // in Extreme zählen Siegel, Stiche bleiben leer
+    return row(rd.bids, open) && row(rd.tricks, open) && (g.edition !== 'extreme' || (rd.ex && ['c', 'b', 'w'].every(k => row(rd.ex[k]))));
+  })) return false;
+  // Vorzeitig gewertet zeigt current auf die Runde nach der letzten gespielten
+  if (finished) return g.current === undefined || (Number.isInteger(g.current) && g.current >= 0 && g.current <= rs.length);
+  return Number.isInteger(g.current) && g.current >= 0 && g.current < rs.length;
+}
+function gameFill(g) { // ergänzt nur, was für die Anzeige fehlt oder unbrauchbar ist
+  g.players.forEach((p, i) => { if (!/^#[0-9a-f]{6}$/i.test(p.color)) p.color = COLORS[i % COLORS.length]; });
+  if (!Number.isInteger(g.firstDealer) || g.firstDealer < 0) g.firstDealer = 0;
+  g.rounds.forEach(rd => {
+    if (rd.trump && !Object.keys(TRUMPS).includes(rd.trump)) rd.trump = null;
+    if (g.cloud && !(rd.cloud && Number.isInteger(rd.cloud.p) && Number.isInteger(rd.cloud.d))) rd.cloud = { p: -1, d: 1 };
+  });
+  return g;
+}
+function readGames(list, finished) { // brauchbare Partien und die Zahl der beschädigten
+  if (list === null || list === undefined) return { good: [], bad: 0 };
+  if (!Array.isArray(list)) return { good: [], bad: 1 };
+  const good = list.filter(g => gameOk(g, finished)).map(gameFill);
+  return { good, bad: list.length - good.length };
+}
+const readNames = l => Array.isArray(l) ? l.filter(n => typeof n === 'string') : [];
+const damaged = (() => { // beschädigte Einträge aus früheren Versionen entfernen, bevor etwas sie liest
+  const h = readGames(store.history, true), ps = readGames(store.paused, false), g = readGames(store.game ? [store.game] : null, false);
+  store.history = h.good; store.paused = ps.good; store.game = g.good[0] || null; store.lastNames = readNames(store.lastNames);
+  return h.bad + ps.bad + g.bad;
+})();
+
 const ui = { screen: store.game ? 'game' : 'home', tab: 'round', sheet: null, view: null };
 function defaultSetup() {
   const names = ['', '', ''];
@@ -662,7 +703,6 @@ if (!store.v4) {
   fixG(store.setup.players); if (store.game) fixG(store.game.players); (store.history || []).forEach(h => fixG(h.players)); (store.paused || []).forEach(h => fixG(h.players));
   store.v4 = true;
 }
-if (!store.paused) store.paused = [];
 if (!store.v3) {
   const mapC = c => { const k = OLD_COLORS.indexOf(c); return k >= 0 ? COLORS[k] : c; };
   const fix = ps => ps && ps.forEach(pl => { pl.color = mapC(pl.color); });
@@ -1413,6 +1453,7 @@ function step(ctx, r, i, f, dir) {
 }
 function startGame(base) {
   const s = base || store.setup;
+  pauseCurrent(); // ein laufendes Spiel wird nie überschrieben, auch nicht durch eine Revanche
   const players = s.players.map((p, i) => ({ name: (p.name || '').trim() || 'Spieler ' + (i + 1), color: p.color || COLORS[i % COLORS.length] }));
   const g = {
     id: Date.now().toString(36), created: Date.now(), edition: s.edition,
@@ -1434,9 +1475,11 @@ function finishGame() {
   g.rounds = g.rounds.filter(r => r.done);
   g.finished = Date.now();
   store.history.unshift(JSON.parse(JSON.stringify(g)));
-  store.history = store.history.slice(0, 40);
+  const full = store.history.length > HIST_MAX;
+  store.history = store.history.slice(0, HIST_MAX);
   ui.view = g; store.game = null; ui.screen = 'end'; ui.sheet = null; ui.fx = ['enter', 'stat'];
   save(); render(); window.scrollTo(0, 0);
+  if (full) toast(`Der Verlauf hält ${HIST_MAX} Spiele, das älteste wurde entfernt`);
 }
 
 document.addEventListener('click', e => {
@@ -1672,17 +1715,17 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
-  store.paused = store.paused.slice(0, 10);
   store.game = null;
 }
 function toast(msg) {
   const old = document.querySelector('.toast'); if (old) old.remove();
-  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
-  document.body.appendChild(t); setTimeout(() => t.remove(), 2700);
+  const t = document.createElement('div'); const long = msg.length > 40;
+  t.className = 'toast' + (long ? ' long' : ''); t.setAttribute('role', 'status'); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), long ? 6100 : 2700);
 }
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -1785,20 +1828,25 @@ function importData(text) {
     } else data = JSON.parse(t);
   } catch (e) { toast('Datei konnte nicht gelesen werden'); return; }
   if (!data || data.app !== 'wizard-block') { toast('Keine Wizard-Block-Sicherung'); return; }
-  const key = gg => (gg.id || '') + ':' + (gg.created || '');
+  const hist = readGames(data.history, true), paus = readGames(data.paused, false), run = readGames(data.game ? [data.game] : null, false);
+  const bad = hist.bad + paus.bad + run.bad;
+  const badText = bad ? plural(bad, 'beschädigtes Spiel', 'beschädigte Spiele') + ' ausgelassen' : '';
+  if (bad && !hist.good.length && !paus.good.length && !run.good.length) { toast('Nichts übernommen, ' + badText); return; }
+  const key = gg => gg.id || gg.created ? (gg.id || '') + ':' + (gg.created || '') : JSON.stringify(gg);
   const known = new Set([...store.history, ...store.paused, ...(store.game ? [store.game] : [])].map(key));
-  let added = 0;
-  (data.history || []).forEach(hg => { if (!known.has(key(hg))) { store.history.push(hg); known.add(key(hg)); added++; } });
-  store.history.sort((a, b) => (b.finished || b.created || 0) - (a.finished || a.created || 0));
-  store.history = store.history.slice(0, 200);
-  [...(data.paused || []), ...(data.game ? [data.game] : [])].forEach(pg => {
-    if (!pg || known.has(key(pg))) return;
-    if (!store.game) store.game = pg; else store.paused.push(pg);
-    known.add(key(pg)); added++;
-  });
-  if ((!store.lastNames || !store.lastNames.length) && data.lastNames) store.lastNames = data.lastNames;
+  const isNew = gg => !known.has(key(gg)) && !!known.add(key(gg));
+  const time = gg => +(gg.finished || gg.created) || 0;
+  const before = store.history.length, fresh = hist.good.filter(isNew);
+  store.history = [...store.history, ...fresh].sort((a, b) => time(b) - time(a)).slice(0, HIST_MAX);
+  const kept = new Set(store.history), late = fresh.filter(gg => !kept.has(gg)).length; // zu alt für den Verlauf
+  const pushed = before - (store.history.length - (fresh.length - late)); // vorhandene, die neueren weichen
+  let added = fresh.length - late;
+  [...paus.good, ...run.good].filter(isNew).forEach(pg => { if (!store.game) store.game = pg; else store.paused.push(pg); added++; });
+  if (!store.lastNames.length) store.lastNames = readNames(data.lastNames);
   save(); ui.sheet = null; ui.screen = 'home'; ui.fx = ['enter']; render();
-  toast(added ? plural(added, 'Spiel', 'Spiele') + ' wiederhergestellt' : 'Alles war schon vorhanden');
+  toast([added ? plural(added, 'Spiel', 'Spiele') + ' wiederhergestellt' : late ? 'Nichts Neues übernommen' : 'Alles war schon vorhanden', badText,
+    late ? plural(late, 'älteres passt', 'ältere passen') + ` nicht in den Verlauf (höchstens ${HIST_MAX})` : '',
+    pushed ? plural(pushed, 'älteres Spiel', 'ältere Spiele') + ' dafür aus dem Verlauf entfernt' : ''].filter(Boolean).join(', '));
 }
 (function () {
   const inp = document.createElement('input'); inp.type = 'file'; inp.id = 'importfile'; inp.accept = '.json,application/json,text/plain'; inp.hidden = true;
@@ -1856,6 +1904,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 applyAds(); initBilling();
 render();
+if (damaged) { save(); toast(plural(damaged, 'beschädigtes Spiel', 'beschädigte Spiele') + ' entfernt, alle anderen sind da'); }
 </script>
 </body>
 </html>
