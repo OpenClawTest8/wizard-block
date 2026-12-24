@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright und Google Chrome oder Chromium."""
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert drei bis vier Minuten."""
 import functools, http.server, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -304,5 +304,353 @@ with sync_playwright() as p:
                 pg = neu8(390, 844, premium, thema); art = 'premium' if premium else 'werbung'
                 for n, o in [('vorhersage', {'pm': 1, 'runden': 2}), ('stiche', {'phase': 'tricks', 'lang': 1, 'runden': 9, 'minus': 1}), ('extreme', {'ed': 'extreme'})]: pg.evaluate('o => spiel8(o)', o); bild7(pg, f'wb002_{thema}_{art}_{n}')
                 pg.evaluate("spiel8({ n: 6, runden: 9 })"); pg.evaluate('window.scrollTo(0, 230)'); bild7(pg, f'wb002_{thema}_{art}_gescrollt'); tipp(pg, 'tab', 1); bild7(pg, f'wb002_{thema}_{art}_tabelle'); pg.context.close()
+    # 9. Ganze Partien in jeder Ausgabe, mit dem Finger gespielt und getrennt nachgerechnet (WB-004)
+    # Alles Erwartete steht hier als feste Zahl oder eigene Rechnung, nichts davon kommt aus der App.
+    # Ausgaben werden über ihre Kennung gewählt (data-v, data-k), nicht über den sichtbaren Namen.
+    ARTEN = {'Klassik': ('classic', 'standard', 'open', ''), 'Verdeckter Tipp': ('classic', 'standard', 'hidden', ''), 'Geheime Vorhersage': ('classic', 'standard', 'secret', ''),
+             'Einfarbig': ('classic', 'einfarbig', 'open', ''), 'Maximus': ('classic', 'maximus', 'open', ''), 'Jubiläum': ('jubi', '', 'open', ''), 'Junior': ('junior', '', '', ''),
+             'Extreme': ('extreme', '', '', ''), 'Extreme, Grundwert 5': ('extreme', '', '', 'extremeBase5'), 'Extreme, langes Spiel': ('extreme', '', '', 'extremeLong')}
+    SECHZIG = {3: 20, 4: 15, 5: 12, 6: 10, 7: 8, 8: 7, 9: 6, 10: 6}
+    RUNDEN = {'Klassik': SECHZIG, 'Jubiläum': SECHZIG, 'Verdeckter Tipp': SECHZIG, 'Geheime Vorhersage': SECHZIG, 'Einfarbig': {3: 12, 4: 12}, 'Maximus': {n: 5 for n in range(3, 11)},
+              'Junior': {3: 8, 4: 8, 5: 7, 6: 6}, 'Extreme': {3: 6, 4: 4, 5: 5}, 'Extreme, Grundwert 5': {3: 6}, 'Extreme, langes Spiel': {4: 8, 5: 10}}
+    def karten(art, n, r):
+        """Karten in Runde r, gezählt ab 1"""
+        if art.startswith('Extreme'): return None
+        return {3: 20, 4: 15, 5: 12, 6: 10, 7: 8, 8: 7, 9: 6, 10: 6}[n] if art == 'Maximus' else r + 3 if art == 'Einfarbig' else r
+    # Tabelle „Wertung“ der Spezifikation. Klassik, Junior: Ansage, Stiche. Jubiläum: Ansage, Wolke, Stiche. Siegel: farbig, schwarz, weiß. Schwarzmagier: schwarze Siegel der anderen
+    WERTUNG = {('Klassik', 0, 0): 20, ('Klassik', 3, 3): 50, ('Klassik', 3, 1): -20, ('Klassik', 1, 4): -30,
+               ('Jubiläum', 2, 1, 3): 50, ('Jubiläum', 2, -1, 1): 30, ('Jubiläum', 2, -1, 2): -10, ('Jubiläum', 2, 1, 1): -20,
+               ('Junior', 0, 0): 1, ('Junior', 1, 1): 1, ('Junior', 3, 3): 3, ('Junior', 3, 2): 0,
+               ('Extreme', 2, 1, 1): 11, ('Extreme', 0, 0, 0): 0, ('Extreme', 'Schwarzmagier', 0): 4, ('Extreme', 'Schwarzmagier', 3): 1, ('Extreme', 'Schwarzmagier', 5): 0,
+               ('Extreme, Grundwert 5', 'Schwarzmagier', 0): 5, ('Extreme, Grundwert 5', 'Schwarzmagier', 3): 2, ('Extreme, Grundwert 5', 'Schwarzmagier', 6): 0,
+               ('Extreme, langes Spiel', 'Schwarzmagier', 0, 'erste Hälfte'): 4, ('Extreme, langes Spiel', 'Schwarzmagier', 0, 'zweite Hälfte'): 5}
+    gesehen = {}  # Zeile der Tabelle -> (Punkte auf dem Bildschirm, Partie und Runde)
+    def zeile(art, n, r, d, i):
+        """Eingabe eines Spielers als Zeile der Tabelle „Wertung“"""
+        if 'magier' in d:
+            if d['magier'] != i: return ('Extreme', d['c'][i], d['b'][i], d['w'][i])
+            z = (art, 'Schwarzmagier', sum(d['b'])); return z + (('erste' if r <= RUNDEN[art][n] / 2 else 'zweite') + ' Hälfte',) if art == 'Extreme, langes Spiel' else z
+        if art == 'Junior': return (art, d['a'][i], d['t'][i])
+        if d['wolke'] and d['wolke'][0] == i: return ('Jubiläum', d['a'][i], d['wolke'][1], d['t'][i])
+        return ('Klassik', d['a'][i], d['t'][i])
+    def rechne(art, n, r, d, i):
+        """Eigene Rechnung nach den Regeln, unabhängig von roundScore der App"""
+        if 'magier' in d:
+            if d['magier'] != i: return 2 * d['c'][i] + 3 * d['b'][i] + 4 * d['w'][i]
+            fuenf = art == 'Extreme, Grundwert 5' or (art == 'Extreme, langes Spiel' and r > RUNDEN[art][n] / 2)
+            return max(0, (5 if fuenf else 4) - sum(d['b']))
+        a, t = d['a'][i], d['t'][i]
+        if art == 'Junior': return 0 if a != t else 1 if t == 0 else t
+        if d['wolke'] and d['wolke'][0] == i: a += d['wolke'][1]
+        return 20 + 10 * t if a == t else -10 * abs(a - t)
+    class Zufall:
+        """Fester Zufall, jeder Lauf ist gleich"""
+        def __init__(s, saat): s.x = saat * 7919 + 17
+        def bis(s, n): s.x = (s.x * 1103515245 + 12345) % 2 ** 31; return (s.x >> 12) % (n + 1)
+    def wuerfle(z, art, n, r, geber, pm):
+        """Eine gültige Runde: Ansagen, Stiche, Bombe, Wolke oder Siegel"""
+        if art.startswith('Extreme'):
+            d = {'magier': z.bis(n) - 1, 'c': [z.bis(3) for _ in range(n)], 'b': [0] * n, 'w': [z.bis(2) for _ in range(n)]}
+            for _ in range(z.bis(6)): d['b'][z.bis(n - 1)] += 1
+            if d['magier'] >= 0: d['c'][d['magier']] = d['b'][d['magier']] = d['w'][d['magier']] = 0
+            return d
+        k = karten(art, n, r); jubi = art == 'Jubiläum'; d = {'bombe': jubi and z.bis(2) == 0, 't': [0] * n, 'wolke': None}
+        for _ in range(k - d['bombe']): d['t'][z.bis(n - 1)] += 1
+        d['a'] = [t if z.bis(1) else min(k, max(0, t + z.bis(4) - 2)) for t in d['t']]
+        if pm and sum(d['a']) == k: d['a'][geber] += 1 if d['a'][geber] < k else -1
+        mit = [i for i in range(n) if d['t'][i]]
+        if jubi and mit and z.bis(2): p = mit[z.bis(len(mit) - 1)]; d['wolke'] = (p, -1 if d['a'][p] and z.bis(1) else 1)
+        return d
+    BAU9 = """() => {
+      const text = (e, s) => { const x = s ? e.querySelector(s) : e; return x ? x.textContent.replace(/\\s+/g, ' ').trim() : null; };
+      const zahl = t => { const m = /[−-]?\\d+/.exec(t || ''); return m ? Number(m[0].replace('−', '-')) : t; };
+      const alle = (s, f) => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).map(f);
+      // Wartet, bis das Element frei liegt, und gibt seine Mitte zurück, sonst den Grund. klick9 sagt danach, ob der Tipp dort ankam.
+      window.frei9 = async s => { const bis = performance.now() + 3000; let grund = 'ist nicht da';
+        for (;;) {
+          if (document.querySelector('.ov.out')) return []; // ein Fenster schließt sich noch
+          for (const e of document.querySelectorAll(s)) for (const holen of [false, true]) {
+            if (holen) e.scrollIntoView({ block: 'center', behavior: 'instant' });
+            const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, t = document.elementFromPoint(x, y);
+            if (!r.width || !t || !e.contains(t)) { grund = 'ist verdeckt'; continue; }
+            if (e.disabled) { grund = 'ist gesperrt'; break; }
+            window.klick9 = new Promise(gut => { document.addEventListener('click', v => { const a = e.contains(v.target) ? '' : 'Tipp landet daneben'; setTimeout(() => gut(a), 0); }, { capture: true, once: true }); setTimeout(() => gut('Tipp kommt nicht an'), 2000); });
+            return [x, y];
+          }
+          if (performance.now() > bis) return grund;
+          await new Promise(w => setTimeout(w, 15));
+        } };
+      window.wert9 = s => { const e = document.querySelector(s); return e ? Number(text(e).replace('·', '0')) : null; };
+      window.runde9 = () => ({ nr: zahl(text(document, '#app .gauge.sm .gbig')), von: text(document, '#app .gauge.sm text:last-of-type'), geber: alle('#app .pl', e => e).filter(e => e.querySelector('.badge.dl')).map(e => text(e, '.nm b')),
+        name: alle('#app .pl .nm b, #app .exw .nm b', e => text(e)), punkte: alle('#app .pl .nm > span > span:last-child, #app .exw .nm div', e => zahl(text(e))), ansage: alle('#app .bidchip b', e => text(e)),
+        werte: alle('#app .val', e => text(e)), an: alle('#app .sw.on, #app .chip.on, #app .seg .on, #app .mage.on', e => text(e)), getippt: alle('#app .secbtn', e => e.classList.contains('done')) });
+      window.knopf9 = s => { const e = document.querySelector(s), h = e.parentElement.querySelector('.hint'); return [!e.disabled, h ? text(h) : '']; };
+      window.ergebnis9 = () => ({ nr: zahl(text(document, '#layer .ov:not(.out) h3')), liste: alle('#layer .ov:not(.out) .rk', e => [zahl(text(e, '.pos')), e.querySelector('.nm').firstChild.textContent, zahl(text(e, '.delta')), zahl(text(e, '.sc'))]) });
+      window.rang9 = () => alle('#app .rrow', e => [zahl(text(e, '.rpos')), text(e, '.rtop b'), zahl(text(e, 'em'))]);
+      window.ende9 = () => ({ sieger: text(document, '#app .lcard .lnm b'), punkte: zahl(text(document, '#app .lcard .lsc b')), runden: [zahl(text(document, '#app .shead .smeta')), zahl(text(document, '#app .lcard .kpis b'))], liste: rang9() });
+      window.block9 = () => alle('#app .blk tr.edr', e => [...e.querySelectorAll('.tot')].map(x => zahl(text(x))));
+      window.start9 = () => ({ laeuft: alle('#app .hero .v', e => text(e)), pause: alle('#app [data-act="resumepaused"]', e => text(e, '.t') + ' ' + text(e, '.s')).sort(), verlauf: alle('#app [data-act="viewhist"]', e => text(e)) });
+    }"""
+    class Abbruch(Exception): pass
+    def geraet9(thema='dark'):
+        """Leeres Gerät. Die Uhr läuft normal, lässt sich aber vorstellen."""
+        c = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, locale='de-DE', reduced_motion='reduce'); c.set_default_timeout(5000); c.clock.install(); c.add_init_script(f'({BAU9})()')
+        pg = c.new_page(); pg.js = []; pg.on('pageerror', lambda e: pg.js.append(str(e))); pg.goto(URL); pg.evaluate("t => { store.theme = t; applyTheme(); save(); render(); }", thema); return pg
+    def tippe(pg, wo):
+        """Mit dem Finger auf die Mitte eines sichtbaren, freien Bedienelements"""
+        m = pg.evaluate('s => frei9(s)', wo)
+        if m == []: pg.context.clock.fast_forward(300); m = pg.evaluate('s => frei9(s)', wo)  # das Schließen dauert 220 ms, die Uhr springt darüber hinweg
+        if isinstance(m, str): raise Abbruch(f'{wo} {m}')
+        pg.touchscreen.tap(*m); m = pg.evaluate('() => klick9')
+        if m: raise Abbruch(f'{wo}: {m}')
+    def akt(act, **d): return f'[data-act="{act}"]' + ''.join(f'[data-{k}="{v}"]' for k, v in d.items())
+    def stelle(pg, ctx, i, feld, ziel):
+        """Zahl eintragen: kleine Schritte mit Plus und Minus, große über die Zahlenauswahl"""
+        wo = dict(ctx=ctx, i=i, f=feld); wert = lambda: pg.evaluate('s => wert9(s)', '.val' + akt('pad', **wo)); ist = wert()
+        if ist is None: raise Abbruch(f'Feld {feld} von Spieler {i + 1} fehlt')
+        if abs(ziel - ist) > 2: tippe(pg, akt('pad', **wo)); tippe(pg, '#layer ' + akt('padset', v=ziel)); ist = wert()
+        for _ in range(4):
+            if ist == ziel: return
+            tippe(pg, akt('inc' if ziel > ist else 'dec', **wo)); ist = wert()
+        raise Abbruch(f'Feld {feld} von Spieler {i + 1} zeigt {ist} statt {ziel}')
+    def schalte(pg, wo, an):
+        if pg.locator(wo).evaluate("e => e.classList.contains('on')") != an: tippe(pg, wo)
+    NAMEN = ['Anna', 'Ben', 'Clara', 'Dora', 'Emil', 'Fritz', 'Gerda', 'Hans', 'Ida', 'Jörg']
+    def waehle(pg, art, n, pm=False, namen=None, erster=0):
+        """Von der Startseite aus ein Spiel anlegen, bis kurz vor „Spiel starten“"""
+        ed, mode, bid, extra = ARTEN[art]; tippe(pg, akt('newgame')); tippe(pg, akt('ed', v=ed))
+        for _ in range(n - 3): tippe(pg, akt('padd'))
+        for i, name in enumerate(namen or []): tippe(pg, f'[data-name="{i}"]'); pg.keyboard.type(name)
+        if mode: tippe(pg, akt('mode', v=mode))
+        if bid: tippe(pg, akt('bidmode', v=bid)); schalte(pg, akt('toggle', k='plusMinus'), pm)
+        if ed == 'jubi': schalte(pg, akt('toggle', k='bomb'), True); schalte(pg, akt('toggle', k='cloud'), True)
+        if ed == 'extreme': schalte(pg, akt('toggle', k='extremeBase5' if n == 3 else 'extremeLong'), bool(extra))
+        if erster: tippe(pg, akt('dealer', i=erster))
+    class Partie:
+        """Eine Partie auf dem Bildschirm und daneben die eigene Rechnung. Abweichungen sammelt f, immer mit Runde."""
+        def __init__(s, pg, art, n, pm=False, erster=0, saat=1, fest=None):
+            s.pg, s.art, s.n, s.pm, s.erster, s.z, s.fest = pg, art, n, pm, erster, Zufall(saat), fest or {}
+            s.namen = NAMEN[:n]; s.extreme = art.startswith('Extreme'); s.anzahl = RUNDEN[art][n]; s.d, s.r, s.f, s.jetzt = [], 1, [], None; s.titel = f'{art} mit {n} Spielern'
+        def gleich(s, ist, soll, was):
+            if ist != soll: s.f.append(f'Runde {s.r}: {was} (ist {ist}, erwartet {soll})')
+        def geber(s, r): return (s.erster + r - 1) % s.n
+        def folge(s, r): return list(range(s.n)) if s.extreme else [(s.geber(r) + k) % s.n for k in range(1, s.n + 1)]
+        def summen(s): return [sum(rechne(s.art, s.n, r + 1, d, i) for r, d in enumerate(s.d)) for i in range(s.n)]
+        def rang(s):
+            """Platz und Spieler, bei Gleichstand derselbe Platz und danach einer weniger"""
+            t = s.summen(); besser = (lambda a, b: a < b) if s.extreme else (lambda a, b: a > b)
+            platz = [1 + sum(besser(x, t[i]) for x in t) for i in range(s.n)]; return [(platz[i], i, t[i]) for i in sorted(range(s.n), key=lambda i: (platz[i], i))]
+        def lege_an(s): waehle(s.pg, s.art, s.n, s.pm, s.namen, s.erster); tippe(s.pg, akt('start')); return s
+        def kopf(s):
+            """Rundenseite vor der Eingabe: Runde, Karten, Reihenfolge, Geber, Punkte bisher"""
+            s.pg.evaluate("scrollTo({ top: 0, behavior: 'instant' })")  # sonst rollt die Seite nach „Nächste Runde“ noch
+            x = s.pg.evaluate('runde9()'); k = karten(s.art, s.n, s.r); t = s.summen(); folge = s.folge(s.r)
+            s.gleich([x['nr'], x['von']], [s.r, f'von {s.anzahl}' + ('' if k is None else f' · {k} Karte' + 'n' * (k > 1))], 'Runde und Karten')
+            s.gleich(x['name'], [s.namen[i] for i in folge], 'Reihenfolge der Spieler'); s.gleich(x['punkte'], [t[i] for i in folge], 'Punkte bisher auf der Rundenseite')
+            if not s.extreme: s.gleich(x['geber'], [s.namen[s.geber(s.r)]], 'Geber')
+        def ansagen(s, d, nur=99):
+            pg = s.pg; bid = ARTEN[s.art][2]
+            for i in s.folge(s.r)[:nur]:
+                if bid in ('hidden', 'secret'): tippe(pg, akt('pass', i=i)); tippe(pg, akt('passshow')); tippe(pg, akt('passset', v=d['a'][i]))
+                else: stelle(pg, 'live', i, 'bids', d['a'][i])
+            if nur < 99: return
+            tippe(pg, akt('confirmbids')); s.gleich(pg.evaluate('runde9().ansage'), ['●' if bid == 'secret' else str(d['a'][i]) for i in s.folge(s.r)], 'Ansagen in der Stichrunde')
+        def stiche(s, d, ctx='live', nur=99):
+            pg = s.pg; folge = s.folge(s.r)
+            if s.extreme:
+                for i in folge: schalte(pg, akt('mage', ctx=ctx, i=i), d['magier'] == i)
+                for i in folge[:nur]:
+                    if i != d['magier']: [stelle(pg, ctx, i, f, d[f][i]) for f in 'cbw']
+                return
+            if s.art == 'Jubiläum': schalte(pg, akt('bomb', ctx=ctx), d['bombe'])
+            for i in folge[:nur]: stelle(pg, ctx, i, 'tricks', d['t'][i])
+            if s.art == 'Jubiläum' and nur == 99:
+                p, v = d['wolke'] or (-1, 0); schalte(pg, akt('cloudp', ctx=ctx, i=p), True)
+                if v: schalte(pg, akt('cloudd', ctx=ctx, v=v), True)
+                if v and ctx == 'live': s.gleich(pg.evaluate('runde9().ansage')[folge.index(p)], str(d['a'][p] + v), 'Ansage nach der Wolke')
+        def ergebnis(s):
+            """Fenster nach „Runde werten“: Platz, Rundenpunkte und Gesamtpunkte jedes Spielers"""
+            r = len(s.d); d = s.d[-1]; x = s.pg.evaluate('ergebnis9()'); s.gleich(x['nr'], r, 'Ergebnis der Runde')
+            s.gleich(x['liste'], [[p, s.namen[i], rechne(s.art, s.n, r, d, i), t] for p, i, t in s.rang()], 'Platz, Name, Rundenpunkte, Gesamtpunkte')
+            for _, name, punkte, _ in x['liste']:
+                if name in s.namen: gesehen.setdefault(zeile(s.art, s.n, r, d, s.namen.index(name)), (punkte, f'{s.titel}, Runde {r}'))
+        def plan(s):
+            """Eingaben der laufenden Runde: feste Vorgabe oder gewürfelt"""
+            if not s.jetzt: s.jetzt = s.fest.get(s.r) or wuerfle(s.z, s.art, s.n, s.r, s.geber(s.r), s.pm)
+            return s.jetzt
+        def halb(s):
+            """Runde nur zur Hälfte eintragen, gibt zurück, was auf dem Bildschirm steht"""
+            d = s.plan(); s.kopf()
+            if not s.extreme: s.ansagen(d)
+            s.stiche(d, nur=s.n // 2); return s.pg.evaluate('runde9()')
+        def runde(s, weiter=False, laden=()):
+            """Eine ganze Runde. weiter: sie ist schon halb eingetragen. laden: Stellen, an denen die Seite neu geladen wird"""
+            pg, d = s.pg, s.plan()
+            def neu(wo, lies='runde9()'):
+                if wo in laden: x = pg.evaluate(lies); lade(pg); s.gleich(pg.evaluate(lies), x, f'nach dem Neuladen ({wo})')
+            if not weiter:
+                s.kopf()
+                if not s.extreme:
+                    if 'Vorhersage' in laden: s.ansagen(d, 2)
+                    neu('Vorhersage'); s.ansagen(d)
+            if 'Stiche' in laden: s.stiche(d, nur=2)
+            neu('Stiche'); s.stiche(d); tippe(pg, akt('score')); s.d.append(d); s.jetzt = None; neu('Ergebnis', 'ergebnis9()'); s.ergebnis(); s.bild('ergebnis', s.r == s.anzahl); tippe(pg, akt('next')); s.r += 1
+        def spiele(s, bis=99, laden={}):
+            while s.r <= min(bis, s.anzahl): s.runde(laden=laden.get(s.r, ()))
+            if bis >= s.anzahl: s.ende()
+        def ende(s):
+            """Siegerseite: Sieger, Punkte, Rundenzahl, Rangliste"""
+            x = s.pg.evaluate('ende9()'); rang = s.rang(); vorn = [s.namen[i] for p, i, _ in rang if p == 1]; s.r = len(s.d)
+            s.gleich(x, {'sieger': ' & '.join(vorn), 'punkte': rang[0][2], 'runden': [len(s.d)] * 2, 'liste': [[p, s.namen[i], t] for p, i, t in rang]}, 'Siegerseite'); s.bild('sieger', len(s.d) == s.anzahl)
+        def bild(s, was, an=True):
+            if an and BILDER: s.pg.screenshot(path=str(BILDER / ('wb004_' + re.sub(r'[^a-z0-9]+', '_', f'{s.titel} {was}'.lower().replace('ä', 'ae')) + '.png')))
+        def beende(s): tippe(s.pg, akt('menu')); tippe(s.pg, akt('finishnow')); tippe(s.pg, akt('dofinish')); s.ende()
+        def korrigiere(s, r, neu, weg, speichern=True):
+            """Frühere Runde über das Menü oder den Block ändern, speichern oder abbrechen"""
+            pg = s.pg; vorher = pg.evaluate('runde9()'); speicher = pg.evaluate('JSON.stringify(store.game)'); jetzt = s.r
+            if weg == 'menü': tippe(pg, akt('menu')); tippe(pg, akt('pickround')); tippe(pg, '#layer ' + akt('editround', r=r - 1))
+            else: s.zum_block(); tippe(pg, '#app ' + akt('editround', r=r - 1))
+            s.r = r
+            if not s.extreme: [stelle(pg, 'edit', i, 'bids', neu['a'][i]) for i in s.folge(r)]
+            s.stiche(neu, 'edit'); s.r = jetzt; s.bild('korrektur', speichern); tippe(pg, '#layer ' + (akt('saveedit') if speichern else akt('close') + '.btn'))
+            if speichern: s.d[r - 1] = neu
+            else: s.gleich(pg.evaluate('JSON.stringify(store.game)'), speicher, f'Abbrechen beim Ändern von Runde {r} ändert nichts am Speicher')
+            if weg != 'menü': s.block(); s.bild('block'); tippe(pg, akt('tab', v='round'))
+            t = s.summen(); s.gleich(pg.evaluate('runde9()'), {**vorher, 'punkte': [t[i] for i in s.folge(s.r)]}, f'laufende Runde nach dem Ändern von Runde {r}{"" if speichern else " und Abbrechen"}')
+        def zum_block(s):
+            tippe(s.pg, akt('tab', v='table')); tippe(s.pg, akt('stattab', v='block'))
+            if s.pg.locator('.lockb').count(): tippe(s.pg, '.lockb'); tippe(s.pg, akt('premtest')); s.pg.evaluate("document.querySelectorAll('.toast').forEach(t => t.remove())")
+        def block(s):
+            """Tabelle „Block“: laufende Summe jedes Spielers nach jeder Runde"""
+            soll, t = [], [0] * s.n
+            for r, d in enumerate(s.d): t = [t[i] + rechne(s.art, s.n, r + 1, d, i) for i in range(s.n)]; soll.append(t)
+            s.gleich(s.pg.evaluate('block9()'), soll, 'Summen im Block')
+        def versuch(s, tun, was):
+            """Führt einen Ablauf aus und meldet ihn. Jeder Fehler nennt Ausgabe und Runde."""
+            try: tun(s)
+            except Exception as e: s.f.append(f'Runde {s.r}: {str(e).splitlines()[0]}')
+            if s.pg.js: s.f.append(f'Runde {s.r}: Fehler in der App: {s.pg.js[0]}')
+            ok(not s.f, f'{was}: {s.titel}, {len(s.d)} von {s.anzahl} Runden' + (': ' + ' | '.join(s.f[:3]) + (f' und {len(s.f) - 3} weitere' if len(s.f) > 3 else '') if s.f else '')); s.f = []
+    def tr(a, t, bombe=False, wolke=None): return {'a': a, 't': t, 'bombe': bombe, 'wolke': wolke}
+    def ex(magier, c, b, w): return {'magier': magier, 'c': c, 'b': b, 'w': w}
+    # AK-1 bis AK-4: ganze Partien. Feste Runden sorgen dafür, dass jede Zeile der Tabelle „Wertung“ vorkommt.
+    def ganz(ak, art, n, thema='dark', offline=False, zwischen=None, laden={}, **o):
+        pg = geraet9(thema)
+        if offline: pg.evaluate('navigator.serviceWorker.ready.then(() => true)'); lade(pg); pg.context.set_offline(True)
+        s = Partie(pg, art, n, **o)
+        def tun(s):
+            s.lege_an()
+            if zwischen: zwischen(s)
+            s.spiele(laden=laden)
+        s.versuch(tun, ak); return s
+    zu = lambda s: s.pg.context.close()
+    zu(ganz('AK-1', 'Klassik', 3, laden={4: ['Vorhersage'], 7: ['Stiche'], 9: ['Ergebnis']}, fest={1: tr([0, 0, 1], [0, 0, 1]), 5: tr([3, 2, 0], [3, 1, 1]), 6: tr([3, 1, 1], [1, 4, 1])}))
+    zu(ganz('AK-1', 'Klassik', 6, 'light', pm=True, erster=4, saat=2))
+    zu(ganz('AK-2', 'Klassik', 10, 'light', offline=True, pm=True, saat=3, laden={3: ['Stiche']}))
+    zu(ganz('AK-2', 'Verdeckter Tipp', 5, pm=True, erster=1, saat=4))
+    zu(ganz('AK-2', 'Geheime Vorhersage', 6, 'light', saat=5, laden={2: ['Vorhersage', 'Stiche']}))
+    zu(ganz('AK-2', 'Einfarbig', 4, saat=6))
+    zu(ganz('AK-2', 'Maximus', 5, 'light', saat=7))
+    zu(ganz('AK-2', 'Junior', 3, saat=8, fest={3: tr([0, 1, 1], [0, 1, 2]), 5: tr([3, 3, 1], [3, 2, 0])}))
+
+    def jubi_korrektur(s):  # AK-5 mitten in der ganzen Partie: Runde 9 ist halb eingetragen
+        s.spiele(8); vorher = s.halb()
+        s.korrigiere(5, tr([4, 0, 0, 1], [3, 0, 1, 1], wolke=(0, -1)), 'menü', speichern=False); s.korrigiere(5, tr([2, 1, 0, 0], [1, 1, 1, 1], True, (3, 1)), 'menü')
+        s.korrigiere(2, tr([0, 2, 0, 0], [0, 2, 0, 0]), 'block'); s.runde(weiter=True)
+    zu(ganz('AK-3 und AK-5', 'Jubiläum', 4, saat=10, zwischen=jubi_korrektur, fest={
+        3: tr([1, 1, 0, 0], [1, 1, 0, 0], True), 4: tr([1, 0, 1, 2], [2, 0, 1, 0], True, (0, 1)), 5: tr([2, 1, 1, 1], [3, 1, 1, 0], wolke=(0, 1)), 6: tr([2, 2, 1, 1], [2, 1, 2, 1], wolke=(1, -1)),
+        7: tr([3, 1, 2, 1], [3, 1, 2, 1], wolke=(2, -1)), 8: tr([1, 2, 1, 2], [2, 2, 2, 1], True, (3, 1))}))
+
+    def extreme_korrektur(s):
+        s.spiele(4); s.halb(); s.korrigiere(1, ex(2, [1, 0, 0], [0, 1, 0], [0, 2, 0]), 'menü', speichern=False)
+        s.korrigiere(3, ex(1, [4, 0, 0], [1, 0, 1], [0, 0, 3]), 'menü'); s.korrigiere(1, ex(-1, [0, 1, 2], [0, 0, 2], [1, 0, 0]), 'block'); s.runde(weiter=True)
+    zu(ganz('AK-4', 'Extreme', 3, saat=12, fest={1: ex(0, [0, 2, 0], [0, 0, 0], [0, 1, 0]), 2: ex(1, [2, 0, 0], [1, 0, 2], [1, 0, 0]), 3: ex(2, [0, 1, 0], [2, 3, 0], [0, 0, 0])}))
+    zu(ganz('AK-4 und AK-5', 'Extreme, Grundwert 5', 3, 'light', saat=14, zwischen=extreme_korrektur, fest={1: ex(0, [0, 2, 0], [0, 0, 0], [0, 1, 0]), 2: ex(1, [1, 0, 0], [1, 0, 2], [0, 0, 0]), 3: ex(2, [0, 1, 0], [2, 4, 0], [0, 0, 0])}))
+    zu(ganz('AK-4', 'Extreme, langes Spiel', 5, saat=15, fest={5: ex(3, [1, 0, 0, 0, 2], [0] * 5, [0, 1, 0, 0, 0]), 6: ex(0, [0, 0, 1, 0, 0], [0] * 5, [0, 0, 1, 0, 0])}))
+    for z9, soll in WERTUNG.items():
+        ist, wo = gesehen.get(z9, (None, 'in keiner Partie vorgekommen')); ok(ist == soll, f'Wertung {", ".join(map(str, z9))} ergibt {soll} ({wo})' + ('' if ist == soll else f' (ist {ist})'))
+
+    # AK-2: Rundenzahl für jede Zeile der Tabelle „Runden“, dazu die Karten der ersten Runde
+    pg = geraet9()
+    for art, reihe in RUNDEN.items():
+        f = []; zuletzt = max(reihe)
+        for n, runden in reihe.items():
+            try:
+                if n == min(reihe) or art == 'Maximus': waehle(pg, art, n)
+                else: tippe(pg, akt('padd'))
+                x = pg.locator('.sticky .sum').inner_text()
+                if not x.startswith(f'{runden} Runden · {n} Spieler'): f.append(f'mit {n} Spielern steht beim Anlegen „{x}“, erwartet {runden} Runden')
+                if n < zuletzt and art != 'Maximus': continue  # nur bei Maximus hängen die Karten an der Spielerzahl
+                tippe(pg, akt('start')); x = pg.evaluate('runde9().von'); k = karten(art, n, 1); soll = f'von {runden}' + ('' if k is None else f' · {k} Karte' + 'n' * (k > 1))
+                if x != soll: f.append(f'mit {n} Spielern steht in Runde 1 „{x}“, erwartet „{soll}“')
+                tippe(pg, akt('home'))
+            except Exception as e: f.append(f'mit {n} Spielern, Runde 1: {str(e).splitlines()[0]}'); heim(pg); break
+        ok(not f, f'AK-2: Zahl der Runden, {art} mit {", ".join(map(str, reihe))} Spielern' + (': ' + ' | '.join(f[:3]) if f else ''))
+    ok(not pg.js, 'AK-2: keine Fehler' + ': '.join([''] + pg.js[:2])); pg.context.close()
+
+    # AK-6: halbe Runde, anderes Spiel, fortsetzen und zu Ende spielen
+    pg = geraet9(); ende = '.btn' + akt('leaveend'); start = akt('resumepaused', k=0)
+    a, j, v = Partie(pg, 'Jubiläum', 6, pm=True, erster=2, saat=20), Partie(pg, 'Junior', 5, erster=4, saat=21), Partie(pg, 'Klassik', 4, saat=22)
+    def halb_a(s):
+        s.lege_an(); s.spiele(3); s.steht = s.halb(); tippe(pg, akt('home'))
+    def halb_j(s):  # hier ist erst ein Teil der Ansagen da, dazu wird die Seite neu geladen
+        s.lege_an(); s.spiele(2); s.kopf(); s.ansagen(s.plan(), 3); s.steht = pg.evaluate('runde9()'); tippe(pg, akt('home')); tippe(pg, akt('resume')); s.gleich(pg.evaluate('runde9()'), s.steht, 'nach „Weiterspielen“')
+        lade(pg); s.gleich(pg.evaluate('runde9()'), s.steht, 'nach dem Neuladen'); tippe(pg, akt('home'))
+    def weiter_a(s): tippe(pg, start); s.gleich(pg.evaluate('runde9()'), s.steht, 'nach dem Fortsetzen'); s.runde(weiter=True); s.spiele(); tippe(pg, ende)
+    def weiter_j(s):
+        tippe(pg, start); s.gleich(pg.evaluate('runde9()'), s.steht, 'nach dem Fortsetzen'); d = s.plan(); s.ansagen(d); s.stiche(d, nur=2); tippe(pg, akt('backbids'))
+        s.gleich(pg.evaluate('runde9().werte'), [str(d['a'][i]) for i in s.folge(s.r)], 'Ansagen nach „Zurück zur Vorhersage“'); tippe(pg, akt('confirmbids')); s.runde(weiter=True); s.spiele(); tippe(pg, ende)
+    a.versuch(halb_a, 'AK-6: halbe Runde, dann zur Startseite'); j.versuch(halb_j, 'AK-6: währenddessen ein anderes Spiel'); a.versuch(weiter_a, 'AK-6: fortgesetzt und zu Ende gespielt'); j.versuch(weiter_j, 'AK-6: das andere Spiel auch')
+    def vorzeitig(s): s.lege_an(); s.spiele(3); s.halb(); s.beende(); tippe(pg, ende)
+    v.versuch(vorzeitig, 'Vorzeitig beendet, die halbe Runde zählt nicht')
+
+    # AK-7: über die Einstellungen sichern und auf einem leeren Gerät einspielen: drei beendete Partien, eine unterbrochene, eine laufende
+    e, m = Partie(pg, 'Extreme', 4, saat=23), Partie(pg, 'Maximus', 3, saat=24); neu = geraet9('light')
+    for s in (e, m): s.versuch(halb_a, 'AK-7: halbe Runde vor dem Sichern')
+    alt = pg.evaluate('({ ...start9(), spiele: store.history })')
+    def einspielen(s):
+        s.gleich(neu.evaluate('start9()'), {'laeuft': [], 'pause': [], 'verlauf': []}, 'das neue Gerät ist leer'); tippe(pg, akt('settings')); tippe(neu, akt('settings'))
+        with pg.expect_download() as datei: tippe(pg, akt('export'))
+        with neu.expect_file_chooser() as wahl: tippe(neu, akt('import'))
+        wahl.value.set_files({'name': 'sicherung.json', 'mimeType': 'application/json', 'buffer': Path(datei.value.path()).read_bytes()}); neu.wait_for_selector('.toast'); s.gleich(neu.locator('.toast').inner_text(), '5 Spiele wiederhergestellt', 'Meldung')
+        lade(neu); tippe(neu, akt('home')); x = neu.evaluate('({ ...start9(), spiele: store.history })')
+        s.gleich([len(x['verlauf']), len(x['laeuft']), len(x['pause'])], [3, 1, 1], 'Zahl der Spiele'); s.gleich([x['verlauf'], x['spiele']], [alt['verlauf'], alt['spiele']], 'beendete Partien')
+    def angesehen(k):
+        def tun(s): s.pg = neu; tippe(neu, akt('viewhist', k=k)); s.ende(); tippe(neu, ende)
+        return tun
+    def zu_ende(wo):
+        def tun(s): s.pg = neu; tippe(neu, wo); s.gleich(neu.evaluate('runde9()'), s.steht, 'Punkte und halbe Eingaben auf dem neuen Gerät'); s.runde(weiter=True); s.spiele(); tippe(neu, ende)
+        return tun
+    m.versuch(einspielen, 'AK-7: gesichert und eingespielt')
+    for k, s in enumerate([v, j, a]): s.versuch(angesehen(k), 'AK-7: beendete Partie auf dem neuen Gerät')
+    e.versuch(zu_ende(akt('resume')), 'AK-7: auf dem neuen Gerät zu Ende gespielt'); m.versuch(zu_ende(start), 'AK-7: auf dem neuen Gerät zu Ende gespielt'); pg.context.close(); neu.context.close()
+
+    # Randfälle: Gleichstand, alle im Minus, gesperrte Eingaben
+    pg = geraet9('light')
+    def rand(art, n, was, tun, **o): Partie(pg, art, n, **o).versuch(lambda s: (s.lege_an(), tun(s)), was); heim(pg)
+    def gesperrt(s, act, wort):
+        frei, grund = s.pg.evaluate('s => knopf9(s)', akt(act)); s.gleich([frei, wort in grund], [False, True], f'gesperrt mit Grund „{wort}“, angezeigt „{grund}“')
+    rand('Klassik', 3, 'Gleichstand an der Spitze', lambda s: (s.spiele(1), s.halb(), s.beende(), s.gleich([s.pg.evaluate('ende9()')['sieger'], [x[0] for x in s.pg.evaluate('rang9()')]], ['Anna & Ben', [1, 1, 3]], 'zwei Sieger, danach Platz 3')), fest={1: tr([0, 0, 0], [0, 0, 1])})
+    rand('Klassik', 3, 'Alle im Minus, vorn liegt der kleinste Verlust', lambda s: (s.spiele(2), s.beende(), s.gleich([s.pg.evaluate('ende9()')[k] for k in ('sieger', 'punkte')], ['Clara', -20], 'Sieger')), fest={1: tr([1, 1, 0], [0, 0, 1]), 2: tr([2, 0, 1], [0, 2, 0])})
+    def plus_minus(s):
+        for i in s.folge(1): stelle(s.pg, 'live', i, 'bids', 0)
+        g = s.geber(1); s.gleich(s.pg.evaluate('s => knopf9(s)', akt('confirmbids'))[0], True, 'Summe 0 bei einer Karte ist erlaubt'); tippe(s.pg, akt('inc', i=g)); s.gleich(s.pg.evaluate('runde9().werte'), ['0'] * 4, 'der Geber kommt mit Plus nicht auf die verbotene 1')
+        s.runde(); s.runde(); g = s.geber(3); folge = s.folge(3); stelle(s.pg, 'live', folge[0], 'bids', 1)
+        tippe(s.pg, akt('pad', i=g)); m = s.pg.evaluate("() => { const e = document.querySelector('#layer [data-act=\"padset\"][data-v=\"2\"]'), r = e.getBoundingClientRect(); return [e.disabled, r.left + r.width / 2, r.top + r.height / 2]; }"); s.gleich(m[0], True, 'die verbotene 2 ist in der Auswahl gesperrt')
+        s.pg.touchscreen.tap(m[1], m[2]); s.pg.wait_for_timeout(80); s.gleich(s.pg.evaluate('runde9().werte')[-1], '0', 'Tipp auf die gesperrte 2 ändert nichts'); tippe(s.pg, '#layer ' + akt('padset', v=3))
+        stelle(s.pg, 'live', folge[0], 'bids', 0); gesperrt(s, 'confirmbids', 'Summe darf nicht 3 sein')
+    rand('Klassik', 4, 'Plus/Minus Eins: der Geber kann die verbotene Zahl nicht ansagen', plus_minus, pm=True, saat=30, fest={1: tr([0] * 4, [1, 0, 0, 0])})
+    def nur_hinweis(s):
+        for i in s.folge(1): tippe(s.pg, akt('pass', i=i)); tippe(s.pg, akt('passshow')); tippe(s.pg, akt('passset', v=int(i == 0)))
+        frei, grund = s.pg.evaluate('s => knopf9(s)', akt('confirmbids')); s.gleich([frei, 'Summe ergibt genau 1' in grund], [True, True], f'nur ein Hinweis, angezeigt „{grund}“'); s.runde()
+    for art in ['Verdeckter Tipp', 'Geheime Vorhersage']: rand(art, 3, 'Plus/Minus Eins ist hier nur ein Hinweis', nur_hinweis, pm=True, fest={1: tr([1, 0, 0], [1, 0, 0])})
+    def bombe_wolke(s):
+        s.spiele(1); s.kopf(); s.ansagen(s.plan()); schalte(s.pg, akt('bomb', ctx='live'), False); stelle(s.pg, 'live', 0, 'tricks', 2)
+        tippe(s.pg, akt('cloudp', i=1)); tippe(s.pg, akt('cloudd', v=-1)); gesperrt(s, 'score', 'Vorhersage kann nicht unter 0 fallen'); tippe(s.pg, akt('cloudd', v=1)); gesperrt(s, 'score', 'mindestens einen Stich')
+        tippe(s.pg, akt('bomb', ctx='live')); gesperrt(s, 'score', '1 Stich zu viel'); stelle(s.pg, 'live', 0, 'tricks', 0); gesperrt(s, 'score', 'Noch 1 Stich zu verteilen'); s.runde(weiter=True)
+    rand('Jubiläum', 3, 'Bombe in Runde 1 ohne Stich, Wolke sperrt das Werten', bombe_wolke, fest={1: tr([0, 1, 0], [0, 0, 0], True), 2: tr([1, 0, 0], [1, 0, 0], True, (0, -1))})
+    def siegel(s): s.kopf(); stelle(s.pg, 'live', 0, 'b', 4); stelle(s.pg, 'live', 1, 'b', 3); gesperrt(s, 'score', 'Höchstens 6 schwarze Siegel'); s.runde()
+    rand('Extreme', 5, 'Mehr als 6 schwarze Siegel sperren das Werten', siegel, fest={1: ex(4, [0] * 5, [3, 3, 0, 0, 0], [0] * 5)})
+    pg.context.close()
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
