@@ -23,7 +23,6 @@
   --ok:#3F8F63; --ok-soft:#E2EFE6; --bad:#C2493D; --bad-soft:#F7E1DC;
   --r-xl:30px; --r-lg:24px; --r-md:18px; --r-sm:14px;
   --shadow:0 1px 2px rgba(20,22,26,.04),0 8px 24px rgba(20,22,26,.06);
-  --shadow-nav:0 10px 30px rgba(20,22,26,.14);
   --btn-bg:#1D2026; --btn-fg:#FFFFFF; --acc-fg:#A85C2A; --banner-fg:#8A4A1F; --nil:#C5C2BC;
   --g-future:#E3DFD9; --g-done1:#D0814B; --g-done2:#DE9A6C; --g-cur:#F0C7A8; --grid:#D8D4CE;
   --knob:#FFFFFF; --grab:#D2CEC7; --overlay:rgba(20,22,26,.45); --input-focus:#ECE9E5;
@@ -36,7 +35,6 @@
   --accent:#D98B56; --accent2:#E6A57A; --accent-soft:#3A2E2A;
   --ok:#6CC191; --ok-soft:#1E3530; --bad:#EE7F70; --bad-soft:#432A2C;
   --shadow:0 1px 2px rgba(0,0,0,.22),0 8px 24px rgba(0,0,0,.22);
-  --shadow-nav:0 10px 30px rgba(0,0,0,.45);
   --btn-bg:#D98B56; --btn-fg:#17191E; --acc-fg:#E6A57A; --banner-fg:#E6A57A; --nil:#4A4F5A;
   --g-future:#2E323B; --g-done1:#D98B56; --g-done2:#E6A57A; --g-cur:#6E4A35; --grid:#343944;
   --knob:#F2EEE8; --grab:#3E434E; --overlay:rgba(0,0,0,.55); --input-focus:#2E323B;
@@ -137,7 +135,11 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 /* Gauge */
 .gauge{position:relative;margin:0 auto;width:100%;max-width:330px}
 .gauge svg{display:block;width:100%;height:auto}
-.gmeta{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin:6px 0 16px}
+.gauge.sm{max-width:232px;margin-top:-4px}
+.gmeta{display:flex;justify-content:center;gap:8px;margin:6px 0 16px}
+.gmeta .pill{flex:none;white-space:nowrap}
+.gmeta .pill:first-child{flex:0 1 auto;min-width:0}
+.gmeta .gn{margin-right:-2px;min-width:0;overflow:hidden;text-overflow:ellipsis}
 
 /* Round */
 .phase{display:flex;gap:8px;margin:0 0 12px}
@@ -228,8 +230,9 @@ tfoot td{border-top:2px solid var(--ink);font-weight:800;font-size:17px;padding:
 .delta.p{color:var(--ok)} .delta.m{color:var(--bad)}
 
 /* Nav */
-.nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 16px);z-index:30;
-  background:var(--card);border-radius:999px;padding:6px;display:flex;gap:4px;box-shadow:var(--shadow-nav)}
+/* Fester Bereich in voller Breite, undurchsichtig: Inhalt endet an der Oberkante, nichts scheint durch (WB-002) */
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:30;padding:6px 18px calc(var(--safe-b) + 6px);
+  background:var(--bg);border-top:1px solid var(--line);display:flex;justify-content:center;gap:4px}
 .nav button{height:48px;padding:0 20px;border-radius:999px;display:flex;align-items:center;gap:8px;font-weight:650;font-size:14.5px;color:var(--muted)}
 .nav button svg{width:19px;height:19px}
 .nav button.on{background:var(--btn-bg);color:var(--btn-fg)}
@@ -424,7 +427,6 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .btn.light{box-shadow:var(--shadow),inset 0 1px 0 var(--hl)}
 .btn[disabled]{opacity:1;background:var(--soft);color:var(--muted);box-shadow:none}
 .full .btn{background:#F2EEE8;color:#17191E;box-shadow:none}
-.nav{background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);border:1px solid var(--line)}
 .av{box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -8px 12px rgba(0,0,0,.14);text-shadow:0 1px 1px rgba(0,0,0,.18);letter-spacing:-.3px}
 .av.two{font-size:.82em}
 .stp{overflow:visible}
@@ -443,7 +445,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline
 :root{--ad:0px}
 html.ads{--ad:60px}
 #app{padding-bottom:calc(var(--safe-b) + 120px + var(--ad))}
-.nav{bottom:calc(var(--safe-b) + 16px + var(--ad))}
+html{scroll-padding-bottom:calc(var(--safe-b) + 76px + var(--ad))}
+html.ads .nav{bottom:calc(var(--safe-b) + var(--ad));padding-bottom:6px}
 .sticky{bottom:var(--ad)}
 html.ads .sticky{padding-bottom:16px}
 .sh{padding-bottom:calc(var(--safe-b) + 20px + var(--ad))}
@@ -763,7 +766,7 @@ const I = {
 const EDICON = { classic: I.hat, jubi: I.star, junior: I.kid, extreme: I.flame };
 
 /* ===== Gauge im Stil der Vorlage ===== */
-function gauge(total, doneCount, cur, big, top, bottom) {
+function gauge(total, doneCount, cur, big, top, bottom, small) {
   const cx = 150, cy = 150, R = 112, sweep = 240, start = -120;
   const step = sweep / total;
   const arcLen = 2 * Math.PI * R * sweep / 360 / total;
@@ -788,11 +791,11 @@ function gauge(total, doneCount, cur, big, top, bottom) {
     const cls = i === cur && i >= doneCount ? 'cur' : (fxOn('roundadv') && i === doneCount - 1 ? 'just' : '');
     s += `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${a.toFixed(1)})"><rect class="sg ${cls}" x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${Math.min(w / 2, 11)}" style="fill:${fill}"/></g>`;
   }
-  return `<div class="gauge"><svg viewBox="0 0 300 236">${s}
+  return `<div class="gauge${small ? ' sm' : ''}"><svg viewBox="${small ? '13 11 274 222' : '0 0 300 236'}">${s}
     <path d="M150 68 l3.2 8.8 8.8 3.2 -8.8 3.2 -3.2 8.8 -3.2 -8.8 -8.8 -3.2 8.8 -3.2z" style="fill:var(--accent)"/><circle cx="166" cy="70" r="1.8" style="fill:var(--accent2)"/><circle cx="135" cy="88" r="1.4" style="fill:var(--accent2)"/>
-    <text x="150" y="112" text-anchor="middle" font-size="14" font-weight="600" style="fill:var(--muted)">${esc(top)}</text>
+    <text x="150" y="112" text-anchor="middle" font-size="${small ? 16.5 : 14}" font-weight="600" style="fill:var(--muted)">${esc(top)}</text>
     <text class="gbig" x="150" y="160" text-anchor="middle" font-size="52" font-weight="800" style="fill:var(--ink)" letter-spacing="-2">${esc(big)}</text>
-    <text x="150" y="188" text-anchor="middle" font-size="14.5" font-weight="650" style="fill:var(--accent)">${esc(bottom)}</text>
+    <text x="150" y="188" text-anchor="middle" font-size="${small ? 16.5 : 14.5}" font-weight="650" style="fill:var(--accent)">${esc(bottom)}</text>
   </svg></div>`;
 }
 
@@ -951,8 +954,8 @@ function gameHTML() {
 function roundHTML(g) {
   const r = g.current, rd = g.rounds[r], total = totalRounds(g), c = cardsIn(g, r);
   const d = dealerOf(g, r), done = g.rounds.filter(x => x.done).length;
-  let h = gauge(total, done, r, String(r + 1), 'Runde', 'von ' + total + (c !== null ? ' · ' + plural(c, 'Karte', 'Karten') : ''));
-  h += `<div class="gmeta"><span class="pill">${av(g.players[d], 'xs')} ${esc(g.players[d].name)} gibt</span>`;
+  let h = gauge(total, done, r, String(r + 1), 'Runde', 'von ' + total + (c !== null ? ' · ' + plural(c, 'Karte', 'Karten') : ''), true);
+  h += `<div class="gmeta"><span class="pill">${av(g.players[d], 'xs')} <span class="gn">${esc(g.players[d].name)}</span> gibt</span>`;
   if (isClassicLike(g)) {
     const t = rd.trump;
     const fixed = g.mode === 'maximus' || g.mode === 'einfarbig' || r === total - 1;
@@ -1715,7 +1718,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
