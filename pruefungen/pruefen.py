@@ -365,8 +365,16 @@ with sync_playwright() as p:
       const text = (e, s) => { const x = s ? e.querySelector(s) : e; return x ? x.textContent.replace(/\\s+/g, ' ').trim() : null; };
       const zahl = t => { const m = /[−-]?\\d+/.exec(t || ''); return m ? Number(m[0].replace('−', '-')) : t; };
       const alle = (s, f) => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).map(f);
+      // Merkt sich, ob die App ein weiches Rollen gestartet hat (heute nur nach „Nächste Runde“). Am Rollen selbst ändert das nichts.
+      let rollt = false;
+      for (const [o, f] of [[window, 'scrollTo'], [window, 'scroll'], [window, 'scrollBy'], [Element.prototype, 'scrollIntoView']]) {
+        const echt = o[f]; o[f] = function (...a) { if (a[0] && a[0].behavior === 'smooth') rollt = true; return echt.apply(this, a); }; }
+      // Hält die rollende Seite an und wartet, bis sie steht. Nach dem Anhalten springt sie noch einmal nach, oft erst zwei Bilder später.
+      window.ruhe9 = async () => { const bis = performance.now() + 3000; scrollTo({ top: scrollY, behavior: 'instant' });
+        for (let y = scrollY, still = 0; still < 3;) { await new Promise(requestAnimationFrame); if (scrollY === y) still++; else { y = scrollY; still = 0; } if (performance.now() > bis) return false; }
+        rollt = false; return true; };
       // Wartet, bis das Element frei liegt, und gibt seine Mitte zurück, sonst den Grund. klick9 sagt danach, ob der Tipp dort ankam.
-      window.frei9 = async s => { const bis = performance.now() + 3000; let grund = 'ist nicht da';
+      window.frei9 = async s => { if (rollt && !await ruhe9()) return 'steht nicht still, die Seite rollt'; const bis = performance.now() + 3000; let grund = 'ist nicht da';
         for (;;) {
           if (document.querySelector('.ov.out')) return []; // ein Fenster schließt sich noch
           for (const e of document.querySelectorAll(s)) for (const holen of [false, true]) {
@@ -397,7 +405,7 @@ with sync_playwright() as p:
         c = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, locale='de-DE', reduced_motion='reduce'); c.set_default_timeout(5000); c.clock.install(); c.add_init_script(f'({BAU9})()')
         pg = c.new_page(); pg.js = []; pg.on('pageerror', lambda e: pg.js.append(str(e))); pg.goto(URL); pg.evaluate("t => { store.theme = t; applyTheme(); save(); render(); }", thema); return pg
     def tippe(pg, wo):
-        """Mit dem Finger auf die Mitte eines sichtbaren, freien Bedienelements"""
+        """Mit dem Finger auf die Mitte eines sichtbaren, freien Bedienelements, erst wenn die Seite steht"""
         m = pg.evaluate('s => frei9(s)', wo)
         if m == []: pg.context.clock.fast_forward(300); m = pg.evaluate('s => frei9(s)', wo)  # das Schließen dauert 220 ms, die Uhr springt darüber hinweg
         if isinstance(m, str): raise Abbruch(f'{wo} {m}')
