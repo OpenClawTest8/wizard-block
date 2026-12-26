@@ -502,12 +502,12 @@ html.ads #adbar{display:flex}
 <script>
 /* ===== CORE (Regeln und Wertung) ===== */
 const EDITIONS = {
-  classic: { name: 'Wizard', sub: 'Klassik, Deluxe und Das Schwarze Auge', min: 3, max: 10 },
+  classic: { name: 'Klassik', sub: 'Grundspiel mit 60 Karten, auch Deluxe', min: 3, max: 10 },
   jubi:    { name: 'Jubiläum', sub: '20, 25 und 30 Jahre mit Sonderkarten', min: 3, max: 10 },
-  junior:  { name: 'Wizard Junior', sub: 'Ab 8 Jahren, ein Punkt je Stich', min: 3, max: 6 },
-  extreme: { name: 'Wizard Extreme', sub: 'Siegel, Schwarzmagier und Strafpunkte', min: 3, max: 5 }
+  junior:  { name: 'Junior', sub: 'Ab 8 Jahren, ein Punkt je Stich', min: 3, max: 6 },
+  extreme: { name: 'Extrem', sub: 'Siegel, Schwarzmagier und Strafpunkte', min: 3, max: 5 }
 };
-const MODES = { standard: 'Standard', einfarbig: 'Einfarbig', maximus: 'Wizard Maximus' };
+const MODES = { standard: 'Standard', einfarbig: 'Einfarbig', maximus: 'Maximus' };
 const BIDMODES = { open: 'Offen', hidden: 'Verdeckter Tipp', secret: 'Geheime Vorhersage' };
 const TRUMPS = {
   blue:   { n: 'Blau', c: '#3F6FB6' }, red: { n: 'Rot', c: '#C4473F' },
@@ -519,6 +519,8 @@ const COLORS = ['#3F6FB6', '#B8443F', '#3E8F68', '#D6B32E', '#7D5BA6', '#2F8C8C'
 const OLD_COLORS = ['#F0874A', '#6E9BD1', '#6FAA84', '#B07CC6', '#E2B33C', '#E07A8B', '#4FB0AC', '#A47E5C', '#6B7A8F', '#94B84A'];
 
 const nP = g => g.players.length;
+// Name der Partie, bei Einfarbig und Maximus mit dem Modus. Alle Ansichten lesen ihn hier.
+const gameName = g => EDITIONS[g.edition].name + (g.edition === 'classic' && ['einfarbig', 'maximus'].includes(g.mode) ? ' · ' + MODES[g.mode] : '');
 const isClassicLike = g => g.edition === 'classic' || g.edition === 'jubi';
 const lowWins = g => g.edition === 'extreme';
 
@@ -656,7 +658,7 @@ function gameOk(g, finished) {
   const row = (a, open) => Array.isArray(a) && a.length === ps.length && a.every(v => Number.isInteger(v) || (open && v === null));
   if (!rs.every(rd => {
     if (!rd || typeof rd !== 'object') return false;
-    const open = !rd.done || g.edition === 'extreme'; // in Extreme zählen Siegel, Stiche bleiben leer
+    const open = !rd.done || g.edition === 'extreme'; // in Extrem zählen Siegel, Stiche bleiben leer
     return row(rd.bids, open) && row(rd.tricks, open) && (g.edition !== 'extreme' || (rd.ex && ['c', 'b', 'w'].every(k => row(rd.ex[k]))));
   })) return false;
   // Vorzeitig gewertet zeigt current auf die Runde nach der letzten gespielten
@@ -833,14 +835,14 @@ function render() {
 
 function homeHTML() {
   const g = store.game;
-  let h = `<div class="top"><button class="ibtn" data-act="settings" aria-label="Einstellungen">${I.gear}</button><div class="title">Block der Wahrheit</div>
+  let h = `<div class="top"><button class="ibtn" data-act="settings" aria-label="Einstellungen">${I.gear}</button>
     <button class="ibtn" data-act="rules" aria-label="Regeln">${I.book}</button></div>
-    <div class="h1">Stichblock</div><p class="lead">Der Punkteblock für Wizard und Co.</p>`;
+    <div class="h1">Stichblock</div><p class="lead">Punkteblock für Wizard</p>`;
   if (g) {
     const rk = ranking(g), lead = g.players[rk[0].i], done = g.rounds.filter(r => r.done).length;
     h += `<div class="hero"><div class="row"><div><div class="k">Laufendes Spiel</div>
       <div class="v">Runde ${g.current + 1} von ${totalRounds(g)}</div></div>${av(lead)}</div>
-      ${gauge(totalRounds(g), done, g.current, String(g.current + 1), EDITIONS[g.edition].name, done ? lead.name + ' führt' : 'Noch keine Wertung')}
+      ${gauge(totalRounds(g), done, g.current, String(g.current + 1), gameName(g), done ? lead.name + ' führt' : 'Noch keine Wertung')}
       <div class="mini">${g.players.map(p => `<span class="pill"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</span>`).join('')}</div>
       <div style="margin-top:16px"><button class="btn" data-act="resume">Weiterspielen</button></div></div>
       <button class="btn light" data-act="newgame">Neues Spiel</button>
@@ -849,7 +851,7 @@ function homeHTML() {
     const hs = store.history, wins = {};
     hs.forEach(hg => { const w = hg.players[ranking(hg)[0].i].name; wins[w] = (wins[w] || 0) + 1; });
     const top = Object.entries(wins).sort((a, b) => b[1] - a[1])[0];
-    h += `<div class="hero"><div class="newcard"><span class="ico">${I.hat}</span><div><b>Neue Partie</b><small>Klassik, Jubiläum, Junior oder Extreme</small></div></div>
+    h += `<div class="hero"><div class="newcard"><span class="ico">${I.hat}</span><div><b>Neue Partie</b><small>Klassik, Jubiläum, Junior oder Extrem</small></div></div>
       ${hs.length ? `<div class="kpis" style="margin:0 0 16px"><div><b>${hs.length}</b><small>Partien</small></div><div><b>${hs.reduce((a, hg) => a + hg.rounds.filter(x => x.done).length, 0)}</b><small>Runden</small></div><div><b style="font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px">${esc(top[0])}</b><small>Meiste Siege</small></div></div>` : ''}
       <button class="btn" data-act="newgame">Neues Spiel starten</button></div>`;
   }
@@ -857,7 +859,7 @@ function homeHTML() {
     h += `<div class="sec">Unterbrochen</div><div class="card lst" style="padding:4px 14px">` + store.paused.map((pg, k) => {
       const rk = ranking(pg), lead = pg.players[rk[0].i], done = pg.rounds.filter(x => x.done).length;
       return `<div class="it"><button class="itm" data-act="resumepaused" data-k="${k}">${av(lead, 'sm')}
-        <div><div class="t">Runde ${pg.current + 1} von ${totalRounds(pg)}</div><div class="s">${EDITIONS[pg.edition].name} · ${pg.players.map(p => esc(p.name)).join(', ')}</div></div></button>
+        <div><div class="t">Runde ${pg.current + 1} von ${totalRounds(pg)}</div><div class="s">${gameName(pg)} · ${pg.players.map(p => esc(p.name)).join(', ')}</div></div></button>
         <button class="mbtn" data-act="delpaused" data-k="${k}" aria-label="Löschen">${I.x}</button></div>`;
     }).join('') + `</div>`;
   }
@@ -869,7 +871,7 @@ function homeHTML() {
       const rk = ranking(hg), w = hg.players[rk[0].i];
       const d = new Date(hg.finished || hg.created);
       return `<button class="it" style="width:100%;text-align:left" data-act="viewhist" data-k="${k}">${av(w, 'sm')}
-        <div><div class="t">${esc(w.name)} gewinnt</div><div class="s">${EDITIONS[hg.edition].name} · ${hg.players.length} Spieler · ${d.toLocaleDateString('de-DE')}</div></div>
+        <div><div class="t">${esc(w.name)} gewinnt</div><div class="s">${gameName(hg)} · ${hg.players.length} Spieler · ${d.toLocaleDateString('de-DE')}</div></div>
         <div class="r">${num(rk[0].score)}</div></button>`;
     }).join('') + `</div>`;
   }
@@ -894,14 +896,14 @@ function setupHTML() {
     (n < ed.max ? `<button class="add" data-act="padd">${I.plus.replace('<svg', '<svg width="18" height="18"')} Spieler hinzufügen</button>` : '') + `</div>`;
   const rec = recentNames();
   if (rec.length) h += `<div class="chips" style="margin-top:10px">${rec.map(nm => `<button class="chip" data-act="recent" data-v="${esc(nm)}">${I.plus.replace('<svg', '<svg width="14" height="14"')}${esc(nm)}</button>`).join('')}</div>`;
-  if (n > 6 && isClassicLike(s)) h += `<p class="hint" style="text-align:left;margin:8px 6px 0">Wizard ist offiziell für 3 bis 6 Spieler ausgelegt. Gespielt wird wie im Original, bis alle 60 Karten verteilt sind: ${Math.floor(60 / n)} Runden.</p>`;
+  if (n > 6 && isClassicLike(s)) h += `<p class="hint" style="text-align:left;margin:8px 6px 0">Das Spiel ist eigentlich für 3 bis 6 Spieler gedacht. Gespielt wird, bis alle 60 Karten verteilt sind: ${Math.floor(60 / n)} Runden.</p>`;
 
   h += `<div class="sec">Wer gibt zuerst?</div><div class="chips">` +
     s.players.map((p, i) => `<button class="chip ${s.firstDealer === i ? 'on' : ''}" data-act="dealer" data-i="${i}">${av(p, 'xs')}${esc(p.name || 'Spieler ' + (i + 1))}</button>`).join('') + `</div>`;
 
   if (s.edition === 'classic') {
     h += `<div class="sec">Spielmodus</div><div class="seg">` +
-      Object.entries(MODES).map(([k, v]) => `<button class="${s.mode === k ? 'on' : ''}" data-act="mode" data-v="${k}">${k === 'maximus' ? 'Maximus' : v}</button>`).join('') + `</div>
+      Object.entries(MODES).map(([k, v]) => `<button class="${s.mode === k ? 'on' : ''}" data-act="mode" data-v="${k}">${v}</button>`).join('') + `</div>
       <p class="hint" style="text-align:left;margin:8px 6px 0">${s.mode === 'einfarbig' ? 'Nur 3 oder 4 Spieler. Jeder bekommt eine Farbe, 12 Runden mit 4 bis 15 Karten, kein Trumpf.' : s.mode === 'maximus' ? '5 Runden, immer alle Karten. Trumpf: Blau, Rot, Grün, Gelb, dann kein Trumpf.' : 'Runde 1 eine Karte, jede Runde eine mehr.'}</p>`;
   }
   if (isClassicLike(s)) {
@@ -943,7 +945,7 @@ function gameHTML() {
   const g = store.game;
   if (g.rounds[g.current] && g.rounds[g.current].done && !ui.sheet) ui.sheet = { type: 'result', r: g.current };
   let h = `<div class="top"><button class="ibtn" data-act="home" aria-label="Start">${I.back}</button>
-    <div class="title">${EDITIONS[g.edition].name}${g.edition === 'classic' && g.mode !== 'standard' ? ' · ' + MODES[g.mode] : ''}</div>
+    <div class="title">${gameName(g)}</div>
     <button class="ibtn" data-act="menu" aria-label="Menü">${I.more}</button></div>`;
   h += `<div class="tabc">${ui.tab === 'round' ? roundHTML(g) : tableHTML(g)}</div>`;
   h += `<div class="nav"><button class="${ui.tab === 'round' ? 'on' : ''}" data-act="tab" data-v="round">${I.cards} Runde</button>
@@ -1113,7 +1115,7 @@ function tableHTML(g) {
   h += `<div class="seg" style="margin-bottom:14px">${[['rank', 'Rangliste'], ['block', 'Block'], ['chart', 'Verlauf']].map(([k, v]) => `<button class="${tab === k ? 'on' : ''}" data-act="stattab" data-v="${k}">${v}${k !== 'rank' && !isPremium() ? I.lock.replace('<svg', '<svg class="lk"') : ''}</button>`).join('')}</div>`;
   if (!done && tab !== 'block') return h + `<div class="card"><div class="empty">Nach der ersten gewerteten Runde erscheinen hier Rangliste und Werte.</div></div>`;
   if (tab === 'rank') h += leaderCard(g) + rankList(g);
-  else if (tab === 'block') h += locked(blockTable(g), 'Block der Wahrheit', 'Alle Runden mit Ansage und Stichen nachlesen und korrigieren.');
+  else if (tab === 'block') h += locked(blockTable(g), 'Rundenblock', 'Alle Runden mit Ansage und Stichen nachlesen und korrigieren.');
   else h += locked(chartHTML(g) + roundBars(g), 'Punkteverlauf', 'Wer wann vorne lag und wie jede Runde lief.');
   return h;
 }
@@ -1230,7 +1232,7 @@ function roundBars(g, only) {
 function playerSheetHTML(g, i) {
   const p = g.players[i], st = playerStats(g, i), rk = ranking(g), pos = rk.find(x => x.i === i).pos;
   let h = `<div class="pd"><div class="pdav" style="--pc:${p.color}">${av(p)}<span class="lbadge">Platz ${pos}</span></div>
-    <h3>${esc(p.name)}</h3><p class="s" style="text-align:center;margin-bottom:14px">${EDITIONS[g.edition].name} · ${plural(st.rounds, 'Runde', 'Runden')}</p></div>
+    <h3>${esc(p.name)}</h3><p class="s" style="text-align:center;margin-bottom:14px">${gameName(g)} · ${plural(st.rounds, 'Runde', 'Runden')}</p></div>
     <div class="kpis card" style="margin-bottom:12px"><div><b>${num(st.total)}</b><small>${lowWins(g) ? 'Strafpunkte' : 'Punkte'}</small></div>
       <div><b>${fmtAvg(st.avg)}</b><small>Ø pro Runde</small></div>
       <div><b>${g.edition === 'extreme' ? st.mage : st.hits}</b><small>${g.edition === 'extreme' ? 'Schwarzmagier' : 'Treffer'}</small></div></div>`;
@@ -1257,7 +1259,7 @@ function endHTML() {
   const g = ui.view || store.game;
   if (!g) { ui.screen = 'home'; return homeHTML(); }
   let h = `<div class="top"><button class="ibtn" data-act="leaveend" aria-label="Start">${I.home}</button>
-    <div class="title">${EDITIONS[g.edition].name} · ${new Date(g.finished || Date.now()).toLocaleDateString('de-DE')}</div><div style="width:44px"></div></div>`;
+    <div class="title">${gameName(g)} · ${new Date(g.finished || Date.now()).toLocaleDateString('de-DE')}</div><div style="width:44px"></div></div>`;
   h += statHead('Endstand', plural(g.rounds.filter(x => x.done).length, 'Runde', 'Runden'));
   h += leaderCard(g, true) + rankList(g) + `<div style="height:14px"></div>` + locked(chartHTML(g), 'Punkteverlauf', 'Der Verlauf dieser Partie Runde für Runde.');
   h += `<div style="margin-top:20px;display:grid;gap:10px">
@@ -1319,7 +1321,7 @@ function renderLayer() {
       <div style="margin-top:16px"><button class="btn" data-act="next">${last ? 'Zum Endstand' : 'Nächste Runde'}</button></div>`, true);
   } else if (s.type === 'menu') {
     const doneCnt = g.rounds.filter(x => x.done).length;
-    h = sheet(`<h3>Spiel</h3><p class="s">${EDITIONS[g.edition].name} · ${nP(g)} Spieler · Runde ${g.current + 1} von ${totalRounds(g)}</p><div class="menu">
+    h = sheet(`<h3>Spiel</h3><p class="s">${gameName(g)} · ${nP(g)} Spieler · Runde ${g.current + 1} von ${totalRounds(g)}</p><div class="menu">
       <button class="mi" data-act="rules">${I.book} Regeln und Wertung</button>
       <button class="mi" data-act="feedback">${I.msg} Feedback senden</button>
       <button class="mi" data-act="theme">${store.theme === 'dark' ? I.sun + ' Helles Design' : I.moon + ' Dunkles Design'}</button>
@@ -1331,7 +1333,7 @@ function renderLayer() {
       <button class="btn" style="background:var(--bad)" data-act="${s.yes}">${s.yesLabel}</button><button class="btn light" data-act="close">Abbrechen</button></div>`);
   } else if (s.type === 'trump') {
     const rd = g.rounds[g.current];
-    h = sheet(`<h3>Trumpf</h3><p class="s">Nur zur Anzeige, für die Wertung nicht nötig. Bei einem aufgedeckten Wizard wählt der Geber.</p>
+    h = sheet(`<h3>Trumpf</h3><p class="s">Nur zur Anzeige, für die Wertung nicht nötig. Bei einem aufgedeckten Zauberer wählt der Geber.</p>
       <div class="chips">${Object.entries(TRUMPS).map(([k, t]) => `<button class="chip ${rd.trump === k ? 'on' : ''}" data-act="settrump" data-v="${k}"><span style="width:12px;height:12px;border-radius:50%;display:inline-block;background:${t.c}"></span>${t.n}</button>`).join('')}
       <button class="chip ${!rd.trump ? 'on' : ''}" data-act="settrump" data-v="">Offen lassen</button></div>`);
   } else if (s.type === 'edit') {
@@ -1411,21 +1413,21 @@ function editSheetHTML(g, s) {
 function rulesHTML() {
   const ed = (store.game || ui.view || store.setup).edition;
   const blocks = {
-    classic: `<h4>Wizard (Klassik, Deluxe, Das Schwarze Auge)</h4><ul>
+    classic: `<h4>Klassik</h4><ul>
       <li>Richtige Vorhersage: 20 Punkte plus 10 pro Stich.</li><li>Daneben: 10 Minuspunkte pro Stich Abweichung.</li>
-      <li>Runden: Es wird verteilt, bis in der letzten Runde alle 60 Karten im Spiel sind. Das sind 20 Runden bei 3, 15 bei 4, 12 bei 5 und 10 bei 6 Spielern. Bei mehr Spielern gilt dasselbe Prinzip.</li><li>Letzte Runde ohne Trumpf. Die Sonderkarte Das Schwarze Auge ändert nichts an der Wertung.</li></ul>
+      <li>Runden: Es wird verteilt, bis in der letzten Runde alle 60 Karten im Spiel sind. Das sind 20 Runden bei 3, 15 bei 4, 12 bei 5 und 10 bei 6 Spielern. Bei mehr Spielern gilt dasselbe Prinzip.</li><li>Letzte Runde ohne Trumpf.</li></ul>
       <h4>Varianten</h4><ul><li><b>Plus/Minus Eins:</b> Summe der Vorhersagen darf nicht der Stichzahl entsprechen.</li>
       <li><b>Verdeckter Tipp:</b> Alle tippen geheim und decken gleichzeitig auf.</li><li><b>Geheime Vorhersage:</b> Aufgedeckt wird erst nach der Stichrunde.</li>
       <li><b>Hellsehen:</b> Runde 1 mit der Karte an der Stirn.</li><li><b>Einfarbig:</b> 3 oder 4 Spieler, 12 Runden mit 4 bis 15 Karten, kein Trumpf.</li>
-      <li><b>Wizard Maximus:</b> 5 Runden mit allen Karten, Trumpf Blau, Rot, Grün, Gelb, dann keiner.</li></ul>`,
+      <li><b>Maximus:</b> 5 Runden mit allen Karten, Trumpf Blau, Rot, Grün, Gelb, dann keiner.</li></ul>`,
     jubi: `<h4>Jubiläumsedition</h4><ul><li>Wertung wie Klassik: 20 plus 10 pro Stich, sonst 10 Minuspunkte pro Stich Abweichung.</li>
       <li><b>Bombe:</b> Der Stich zählt für niemanden, in der Runde gibt es also einen Stich weniger zu verteilen.</li>
       <li><b>Wolke:</b> Wer den Stich mit der Wolke gewinnt, ändert seine Vorhersage um plus oder minus 1. Liegt die Bombe mit im Stich, bleibt alles unverändert.</li>
       <li>Drache, Fee, Werwolf, Jongleur, Gestaltenwandler, Hexe und Vampir beeinflussen nur das Spiel, nicht die Zählung.</li>
       <li>Plus/Minus Eins, Verdeckter Tipp und Geheime Vorhersage sind auch mit Sonderkarten spielbar.</li></ul>`,
-    junior: `<h4>Wizard Junior</h4><ul><li>Richtige Vorhersage: 1 Punkt pro Stich. Wer richtig 0 Stiche ansagt, bekommt 1 Punkt.</li>
+    junior: `<h4>Junior</h4><ul><li>Richtige Vorhersage: 1 Punkt pro Stich. Wer richtig 0 Stiche ansagt, bekommt 1 Punkt.</li>
       <li>Daneben: 0 Punkte. Punkte gehen nie verloren.</li><li>Runden: 8 bei 3 oder 4, 7 bei 5 und 6 bei 6 Spielern.</li></ul>`,
-    extreme: `<h4>Wizard Extreme</h4><ul><li>Gewonnen hat, wer die wenigsten Strafpunkte hat.</li>
+    extreme: `<h4>Extrem</h4><ul><li>Gewonnen hat, wer die wenigsten Strafpunkte hat.</li>
       <li>Übrige farbige Siegel: 2 Strafpunkte, schwarze Siegel: 3, weiße Siegel: 4.</li>
       <li>Schwarzmagier: erhält keine Siegel, auch keine schwarzen. Grundwert 4 minus 1 pro schwarzem Siegel der anderen, mindestens 0.</li>
       <li>Höchstens 6 schwarze Siegel pro Runde.</li>
@@ -1641,7 +1643,7 @@ function paywallHTML() {
   return `<div class="pw"><div class="pico">${I.star.replace('stroke="currentColor"', 'stroke="#17191E"')}</div><h3>Premium</h3><p class="s" style="text-align:center;margin-bottom:0">Werbefrei spielen und alles auswerten.</p></div>
     <div class="card pwl">
       <div>${chk}<p style="margin:0"><b>Keine Werbung</b><span>Das Banner unten verschwindet.</span></p></div>
-      <div>${chk}<p style="margin:0"><b>Block der Wahrheit</b><span>Jede Runde nachlesen und nachträglich korrigieren.</span></p></div>
+      <div>${chk}<p style="margin:0"><b>Rundenblock</b><span>Jede Runde nachlesen und nachträglich korrigieren.</span></p></div>
       <div>${chk}<p style="margin:0"><b>Punkteverlauf</b><span>Diagramm und Punkte je Runde für alle Spieler.</span></p></div>
       <div>${chk}<p style="margin:0"><b>Trefferwerte</b><span>Trefferquote, Serien und Details zu jedem Spieler.</span></p></div>
     </div>
@@ -1718,7 +1720,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.3';
+const APP_VERSION = '1.3.4';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
@@ -1792,7 +1794,7 @@ async function sendFeedback() {
   const ta = document.getElementById('fbtext'), msg = ta ? ta.value.trim() : '';
   const g = store.game;
   let text = 'Feedback zu Stichblock\n\n' + (msg || '(ohne Text)') + '\n\n' + deviceLine();
-  if (g) text += `\nSpiel: ${EDITIONS[g.edition].name}, Runde ${g.current + 1} von ${totalRounds(g)}, ${nP(g)} Spieler`;
+  if (g) text += `\nSpiel: ${gameName(g)}, Runde ${g.current + 1} von ${totalRounds(g)}, ${nP(g)} Spieler`;
   if (g && ui.sheet.withGame) text += '\n\nDiagnosecode:\n' + encodeGame(g);
   try {
     if (navigator.share) { await navigator.share({ text }); ui.sheet = null; renderLayer(); toast('Danke für dein Feedback'); return; }
@@ -1830,7 +1832,7 @@ function importData(text) {
       data = { app: 'wizard-block', game: JSON.parse(decodeURIComponent(escape(atob(code)))) };
     } else data = JSON.parse(t);
   } catch (e) { toast('Datei konnte nicht gelesen werden'); return; }
-  if (!data || data.app !== 'wizard-block') { toast('Keine Wizard-Block-Sicherung'); return; }
+  if (!data || data.app !== 'wizard-block') { toast('Keine Stichblock-Sicherung'); return; }
   const hist = readGames(data.history, true), paus = readGames(data.paused, false), run = readGames(data.game ? [data.game] : null, false);
   const bad = hist.bad + paus.bad + run.bad;
   const badText = bad ? plural(bad, 'beschädigtes Spiel', 'beschädigte Spiele') + ' ausgelassen' : '';

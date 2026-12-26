@@ -1,6 +1,6 @@
 # Stichblock · Web-Testversion
 
-Punkteblock für Wizard und andere Stichspiele, mit allen Versionen (Klassik, Jubiläum mit Bombe und Wolke, Junior, Extreme) und Varianten (Plus/Minus Eins, Verdeckter Tipp, Geheime Vorhersage, Hellsehen, Einfarbig, Maximus).
+Punkteblock für Stichspiele, mit allen Versionen (Klassik, Jubiläum mit Bombe und Wolke, Junior, Extrem) und Varianten (Plus/Minus Eins, Verdeckter Tipp, Geheime Vorhersage, Hellsehen, Einfarbig, Maximus).
 
 Öffne die Seite auf dem Handy und wähle „Zum Home-Bildschirm“ (iPhone) oder „App installieren“ (Android). Sie läuft danach auch offline. Spielstände bleiben nur auf dem eigenen Gerät.
 

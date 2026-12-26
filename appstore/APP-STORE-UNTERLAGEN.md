@@ -62,7 +62,7 @@ Ich habe im App Store keine App mit dem Namen „Stichblock“ gefunden. Ob der 
 
 **Beschreibung** (max. 4000)
 
-> Stichblock ersetzt den Block der Wahrheit für dein Lieblings-Stichspiel. Du tippst die Ansagen und die gewonnenen Stiche ein, den Rest erledigt die App: Punkte, Gesamtstand, Geber und Rangliste.
+> Stichblock ersetzt den Rundenblock für dein Lieblings-Stichspiel. Du tippst die Ansagen und die gewonnenen Stiche ein, den Rest erledigt die App: Punkte, Gesamtstand, Geber und Rangliste.
 >
 > SCHNELL AM TISCH
 > • Ansagen mit Plus und Minus, der Geber sagt zuletzt an
@@ -72,11 +72,11 @@ Ich habe im App Store keine App mit dem Namen „Stichblock“ gefunden. Ob der 
 > • Bildschirm bleibt während des Spiels an
 >
 > ALLE VERSIONEN
-> • Wizard Klassik, Deluxe und Das Schwarze Auge
-> • Jubiläumsausgaben mit Bombe und Wolke
-> • Wizard Junior mit eigener Wertung
-> • Wizard Extreme mit Siegeln, Schwarzmagier und Strafpunkten
-> • Varianten Hellsehen, Einfarbig und Wizard Maximus
+> • Klassik mit 60 Karten, auch Deluxe
+> • Jubiläum mit Bombe und Wolke
+> • Junior mit eigener Wertung
+> • Extrem mit Siegeln, Schwarzmagier und Strafpunkten
+> • Varianten Hellsehen, Einfarbig und Maximus
 > • 3 bis 10 Spieler
 >
 > KEIN ÄRGER BEI TIPPFEHLERN
@@ -86,7 +86,7 @@ Ich habe im App Store keine App mit dem Namen „Stichblock“ gefunden. Ob der 
 >
 > PREMIUM
 > Für 0,99 € im Jahr entfernst du die Werbung und schaltest die volle Auswertung frei:
-> • Block der Wahrheit mit allen Runden
+> • Rundenblock mit allen Runden
 > • Punkteverlauf als Diagramm und Punkte je Runde
 > • Trefferquote, Serien, zu hoch oder zu niedrig angesagt für jeden Spieler
 >
@@ -229,7 +229,7 @@ Beantwortet sich automatisch: In `Info.plist` ist `ITSAppUsesNonExemptEncryption
 
 | Risiko | Einschätzung | Falls abgelehnt |
 |---|---|---|
-| Marke „Wizard“ in der App (Richtlinie 5.2.1) | Mittel. Andere Zähl-Apps nutzen den Namen beschreibend und sind im Store. Die App nennt ihn nur als Spielversion mit Hinweis „inoffiziell“. | Spielversion in der App umbenennen, zum Beispiel „Klassik“ statt „Wizard“, und den Namen nur noch in der Beschreibung nennen. |
+| Marke „Wizard“ in der App (Richtlinie 5.2.1) | Gering bis mittel. Die Spielversionen heißen in der App Klassik, Jubiläum, Junior, Extrem und Maximus. „Wizard“ steht nur einmal auf der Startseite („Punkteblock für Wizard“), im Hinweis „Inoffizielle Fan-App“ und in den Nutzungsbedingungen, nie in App-Name oder Icon. | Die Zeile auf der Startseite in „Punkteblock für Stichspiele“ ändern. |
 | Jahresabo für eine kleine App (Richtlinie 3.1.2) | Gering bis mittel. Apple verlangt bei Abos einen fortlaufenden Wert. Werbefreiheit plus Auswertung wird meist akzeptiert. | Auf einen einmaligen Kauf („nicht verbrauchbar“) für 0,99 € umstellen. In der App ist das eine kleine Änderung. |
 | Testanzeigen im Build | Hoch, wenn vergessen | Vor dem Archivieren in `MONETIZE` die eigenen AdMob-IDs eintragen und `adTesting: false` setzen. |
 | Platzhalter in den Rechtstexten | Hoch, wenn vergessen | Schritt 2 aus Abschnitt 1. |
