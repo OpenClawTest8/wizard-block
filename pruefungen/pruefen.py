@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert vier bis fünf Minuten."""
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert fünf bis sechs Minuten."""
 import functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -677,8 +677,22 @@ with sync_playwright() as p:
       window.spiel10 = (o, phase) => { const g = partie(600, Object.assign({ laeuft: true, runden: 1 }, o)); Object.assign(g, { bidMode: o.bid || 'open', hellsehen: !!o.hell, plusMinus: !!o.pm });
         if (o.hell) { g.rounds = [newRound(g, 0)]; g.current = 0; } g.rounds[g.current].phase = phase || 'bid'; store.game = g; seite10('game', { tab: 'round', statTab: 'rank' }); };
     }"""
+    # WB-008: Wo wirkt die Regel gegen den Zoom beim Doppeltipp nicht? Geht man vom Element nach oben, muss spätestens der nächste scrollende Bereich (er zählt mit, sonst html) „manipulation“ tragen.
+    BAU11 = """() => {
+      window.ohne11 = () => { const fertig = new Map(), f = new Set();
+        const name = e => e.localName + (e.id ? '#' + e.id : typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\\s+/)[0] : '');
+        const wirkt = e => { if (!e) return false; if (fertig.has(e)) return fertig.get(e); const s = getComputedStyle(e);
+          const w = s.touchAction === 'manipulation' || (e !== document.documentElement && !/auto|scroll/.test(s.overflowX + s.overflowY) && wirkt(e.parentElement)); fertig.set(e, w); return w; };
+        for (const e of document.querySelectorAll('html, body, body *')) { if (!e.getClientRects().length) continue; if (!wirkt(e)) f.add(name(e));
+          const t = getComputedStyle(e).touchAction; if (t !== 'auto' && t !== 'manipulation' && !t.includes('pinch-zoom')) f.add(name(e) + ' sperrt mit ' + t); }
+        for (let y = 2; y < innerHeight; y += 14) for (let x = 2; x < innerWidth; x += 14) { const e = document.elementFromPoint(x, y); if (e && !wirkt(e)) f.add('Fläche bei ' + x + ',' + y + ' (' + name(e) + ')'); }
+        return [...f]; };
+      // Scrollende Bereiche, die gerade zu sehen sind
+      window.rollt11 = () => [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && /auto|scroll/.test(getComputedStyle(e).overflowX + getComputedStyle(e).overflowY)).map(e => e.className || e.localName);
+    }"""
+    offen11, rollt11 = [], set()
     def neu10(stand=None, thema='dark', breite=390):
-        pg = neu7(stand or '{}', thema); pg.set_viewport_size({'width': breite, 'height': 844}); pg.emulate_media(reduced_motion='reduce'); pg.evaluate(BAU10); return pg
+        pg = neu7(stand or '{}', thema); pg.set_viewport_size({'width': breite, 'height': 844}); pg.emulate_media(reduced_motion='reduce'); pg.evaluate(BAU10); pg.evaluate(BAU11); return pg
     stationen = [0]
     def schau(pg, wo, muss=(), erlaubt=(), tun=None):
         """Eine Station: erst hingehen, dann muss jeder genannte Text dastehen und kein fremder Name außer den erlaubten"""
@@ -689,6 +703,8 @@ with sync_playwright() as p:
             elif FREMD.search(x): f.append(f'fremder Name in „{x[:80]}“')
         f += [f'„{x[:40]}“ fehlt' for x in rest] + [f'Fehler in der App: {x}' for x in pg.js[:1]]
         if f: ok(False, f'WB-005, {wo}: ' + ' | '.join(f[:4]))
+        o = pg.evaluate('ohne11()'); rollt11.update(pg.evaluate('rollt11()'))
+        if o: offen11.append(wo); ok(False, f'WB-008, Doppeltipp zoomt, {wo}: ' + ', '.join(o[:4]) + (f' und {len(o) - 4} weitere' if len(o) > 4 else ''))
         return not f
     def reihe(was, gut): ok(all(gut), f'{was}: {len(gut)} Ansichten' + ('' if all(gut) else f', {gut.count(False)} davon mit Fehler'))
     PARTIEN = [('Klassik', "{}"), ('Klassik · Einfarbig', "{ mode: 'einfarbig' }"), ('Klassik · Maximus', "{ mode: 'maximus' }"), ('Jubiläum', "{ edition: 'jubi' }"), ('Junior', "{ edition: 'junior' }"), ('Extrem', "{ edition: 'extreme' }")]
@@ -842,5 +858,96 @@ with sync_playwright() as p:
         pg.evaluate(f"() => {{ window.geteilt = ''; spiel10({o}); fenster10({{ type: 'feedback', withGame: false }}); }}"); tipp(pg, 'fbsend'); t = pg.evaluate('geteilt')
         if f'Spiel: {name}, Runde 2 von' not in t or FREMD.search(t): f.append(f'{name}: „{t[-60:]}“')
     ok(not f, 'AK-9: Feedback nennt jede Ausgabe mit dem neuen Namen' + (': ' + ' | '.join(f[:3]) if f else '')); pg.context.close()
+
+    # 11. Schnelles Tippen zoomt die Seite nicht (WB-008)
+    # Den Zoom beim Doppeltipp macht nur Safari, Chromium stellt ihn nicht nach. Geprüft wird deshalb die Regel, die ihn abschaltet, und dass Tippen, Wischen und Zoomen mit zwei Fingern bleiben.
+    ok(not offen11, f'AK-2 und AK-3: Regel gegen den Zoom beim Doppeltipp wirkt in allen {stationen[0]} Ansichten des Rundgangs' + (f', in {len(offen11)} nicht' if offen11 else ''))
+    ok({'sh', 'tbls', 'textarea'} <= rollt11, f'AK-3: darunter Fenster, breite Tabelle und Textfeld ({", ".join(sorted(rollt11))})')
+    ohne = lambda text, wo=None: re.sub(r'([^{}]*)\{touch-action:manipulation\}', lambda m: '' if wo is None else ','.join(x for x in m[1].split(',') if x.strip() != wo) + '{touch-action:manipulation}', text)
+    def neu11(breite=390, hoehe=844, thema='dark', premium=False, html=None):
+        """Handy mit BAU8, BAU10 und BAU11, auf Wunsch mit einer geänderten Fassung der App"""
+        if html is not None: ersatz['/'] = (200, html.encode())
+        pg = neu8(breite, hoehe, premium, thema); pg.evaluate(BAU10); pg.evaluate(BAU11); ersatz.clear(); return pg
+    LAGE = "() => { const s = document.querySelector('#layer .sh'), v = visualViewport; return [v.scale, v.offsetLeft, v.offsetTop, scrollX, scrollY, s ? s.scrollTop : null]; }"
+    def mitte11(pg, wo):
+        """Mitte eines Bedienelements, vorher in den sichtbaren Bereich geholt"""
+        return pg.evaluate("s => { const e = document.querySelector(s); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }", wo)
+    def schnell(pg, punkte11, pause):
+        for x, y in punkte11: pg.touchscreen.tap(x, y); pg.wait_for_timeout(pause)
+        pg.wait_for_timeout(120)
+    zeigt = lambda pg, w: pg.evaluate("s => document.querySelector(s).textContent", '.val' + akt('pad', **w))
+
+    # AK-1: fünfmal Plus, dreimal Minus, überall, wo gezählt wird
+    BEARBEITEN = "fenster10({ type: 'edit', r: store.game.current - 1, draft: JSON.parse(JSON.stringify(store.game.rounds[store.game.current - 1])) })"
+    for breite, thema in [(390, 'dark'), (320, 'light')]:
+        pg = neu11(breite, 844, thema)
+        for was, o, feld, ctx in [('Vorhersage, 3 Spieler', {'n': 3, 'runden': 9}, 'bids', 'live'), ('Stiche, 3 Spieler', {'n': 3, 'runden': 9, 'phase': 'tricks'}, 'tricks', 'live'), ('Vorhersage, 10 Spieler', {'n': 10, 'runden': 5}, 'bids', 'live'), ('Stiche, 10 Spieler', {'n': 10, 'runden': 5, 'phase': 'tricks'}, 'tricks', 'live'),
+                                  ('farbige Siegel', {'ed': 'extreme', 'runden': 2}, 'c', 'live'), ('schwarze Siegel', {'ed': 'extreme', 'runden': 2}, 'b', 'live'), ('weiße Siegel, 5 Spieler', {'ed': 'extreme', 'n': 5, 'runden': 2}, 'w', 'live'),
+                                  ('Vorhersage beim Bearbeiten', {'runden': 9}, 'bids', 'edit'), ('Stiche beim Bearbeiten', {'runden': 9}, 'tricks', 'edit'), ('Siegel beim Bearbeiten', {'ed': 'extreme', 'n': 5, 'runden': 2}, 'c', 'edit')]:
+            f = []; n = o.get('n', 3)
+            for i, pause in [(0, 60), (1, 120), (n - 1, 200)]:
+                pg.evaluate("([o, i, feld, ctx]) => { zu10(); spiel8(o); const g = store.game, rd = g.rounds[ctx === 'edit' ? g.current - 1 : g.current]; (rd[feld] || rd.ex[feld])[i] = 0; render(); }", [o, i, feld, ctx])
+                if ctx == 'edit': pg.evaluate(BEARBEITEN)
+                w = dict(ctx=ctx, i=i, f=feld); plus = mitte11(pg, akt('inc', **w)); minus = mitte11(pg, akt('dec', **w)); vorher = pg.evaluate(LAGE); ist = [zeigt(pg, w)]
+                schnell(pg, [plus] * 5, pause); ist.append(zeigt(pg, w)); schnell(pg, [minus] * 3, pause); ist.append(zeigt(pg, w))
+                if ist != ['0', '5', '2']: f.append(f'Spieler {i + 1}, Pause {pause} ms: {ist} statt 0, 5, 2')
+                if pg.evaluate(LAGE) != vorher: f.append(f'Spieler {i + 1}: Zoom oder Scrollposition ändert sich ({vorher} zu {pg.evaluate(LAGE)})')
+            ok(not f and not pg.js, f'AK-1: fünfmal schnell Plus, dreimal Minus zählt jeden Tipp, {was}, {breite} px, {thema}' + (': ' + ' | '.join((f + pg.js)[:3]) if f or pg.js else ''))
+        pg.context.close()
+    pg = neu11(); feld0 = dict(ctx='live', i=0, f='bids')
+    # Der Geber: 10 Karten, die anderen sagen zusammen 7 an, also darf er nicht 3 sagen
+    pg.evaluate("() => { spiel8({ n: 3, runden: 9, pm: 1 }); const g = store.game, k = dealerOf(g, g.current); g.rounds[g.current].bids = [0, 1, 2].map(i => i === k ? 0 : i === (k + 1) % 3 ? 7 : 0); render(); }")
+    w = dict(ctx='live', i=pg.evaluate('dealerOf(store.game, store.game.current)'), f='bids'); plus, minus = mitte11(pg, akt('inc', **w)), mitte11(pg, akt('dec', **w)); ist = []
+    for _ in range(3): schnell(pg, [plus], 60); ist.append(zeigt(pg, w))
+    schnell(pg, [plus] * 2, 60); ist.append(zeigt(pg, w)); schnell(pg, [minus] * 3, 60); ist.append(zeigt(pg, w)); gleich(ist, ['1', '2', '4', '6', '2'], 'AK-1: der Geber überspringt mit Plus/Minus Eins weiter die verbotene 3')
+    # Randfälle: noch leer, an den Grenzen, abwechselnd, knapp daneben, auf Namen und Punkte, freie Fläche
+    for act, soll in [('inc', ['·', '0', '2']), ('dec', ['·', '0', '0'])]:
+        pg.evaluate("() => { spiel8({ n: 3, runden: 9 }); store.game.rounds[9].bids[0] = null; render(); }"); m = mitte11(pg, akt(act, **feld0)); ist = [zeigt(pg, feld0)]; schnell(pg, [m], 60); ist.append(zeigt(pg, feld0)); schnell(pg, [m] * 2, 60); ist.append(zeigt(pg, feld0)); gleich(ist, soll, f'Noch leere Zahl: der erste Tipp auf {"Plus" if act == "inc" else "Minus"} setzt 0')
+    pg.evaluate("() => { spiel8({ n: 3, runden: 9 }); store.game.rounds[9].bids = [10, 0, 0]; render(); }"); zweiter = {**feld0, 'i': 1}
+    a, z, x, plus = (pg.locator('#app ' + akt(*w[:1], **w[1])).evaluate("e => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }") for w in [('dec', feld0), ('inc', zweiter), ('dec', zweiter), ('inc', feld0)]); lage = pg.evaluate(LAGE)
+    schnell(pg, [plus] * 5, 60); schnell(pg, [x] * 5, 60); gleich([pg.evaluate('store.game.rounds[9].bids'), pg.evaluate(LAGE)], [[10, 0, 0], lage], 'An der Obergrenze und bei 0 ändert schnelles Tippen nichts')
+    schnell(pg, [a, z] * 4, 60); gleich([pg.evaluate('store.game.rounds[9].bids'), pg.evaluate(LAGE)], [[6, 4, 0], lage], 'Schnell abwechselnd bei zwei Spielern zählt jeder Tipp')
+    stand = pg.evaluate('JSON.stringify(store)'); orte = pg.evaluate("""() => { const p = document.querySelector('#app .pl'), r = p.getBoundingClientRect(), m = e => { const q = e.getBoundingClientRect(); return [q.left + q.width / 2, q.top + q.height / 2]; };
+      return [m(p.querySelector('.nm b')), m(p.querySelector('.nm > span > span:last-child')), [r.left + 3, r.top + 3], [6, r.top + r.height / 2], [innerWidth - 5, r.bottom + 4], (q => [q.left - 7, q.top + q.height / 2])(p.querySelector('.stp').getBoundingClientRect())].filter(([x, y]) => !document.elementFromPoint(x, y).closest('[data-act]')); }""")
+    ok(len(orte) == 6, 'Sechs Stellen neben den Knöpfen sind frei')
+    for m in orte[:5]: schnell(pg, [m] * 3, 60)
+    gleich([pg.evaluate('JSON.stringify(store)') == stand, pg.evaluate('ui.sheet'), pg.evaluate(LAGE)], [True, None, lage], 'Schnell auf Namen, Punkte und freie Fläche getippt: nichts ändert sich'); schnell(pg, [orte[5]] * 3, 60)
+    gleich([pg.evaluate('store.game.rounds[9].bids') in ([6, 4, 0], [6, 1, 0]), pg.evaluate(LAGE)], [True, lage], 'Knapp neben Minus: der Browser zählt alle drei Tipps oder keinen'); ok(not pg.js, 'Schnelles Tippen: keine Fehler' + ': '.join([''] + pg.js[:2])); pg.context.close()
+
+    # AK-4 bis AK-6: Wischen, Zahlenauswahl und Zoomen mit zwei Fingern, verglichen mit derselben App ohne die Regel
+    LANG = "Object.assign(store, { premiumTest: true }); spiel8({ n: 10, runden: 5 })"
+    def finger(pg, spuren):
+        """Ein oder zwei Finger ziehen: je Finger Anfang und Weg. Zum Schluss kurz halten, damit nichts nachrollt"""
+        k = pg.context.new_cdp_session(pg); sende = lambda art, t: k.send('Input.dispatchTouchEvent', {'type': art, 'touchPoints': [{'x': x + dx * t, 'y': y + dy * t, 'id': i} for i, (x, y, dx, dy) in enumerate(spuren)] if art != 'touchEnd' else []})
+        sende('touchStart', 0)
+        for t in [*range(1, 11), 10, 10, 10, 10, 10, 10]: sende('touchMove', t / 10); pg.wait_for_timeout(16)
+        sende('touchEnd', 1); pg.wait_for_timeout(150)
+    def wische(pg, tun, wo, lies, dx=0, dy=0):
+        """Mit einem Finger wischen, gibt zurück, wie weit gescrollt wurde"""
+        pg.evaluate(f'() => {{ zu10(); {tun}; }}'); pg.wait_for_timeout(100); m = pg.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight - 140)) / 2]; }", wo); vorher = pg.evaluate(lies)
+        finger(pg, [(*m, dx, dy)]); return round(pg.evaluate(lies) - vorher)
+    def verhalten(pg):
+        g = {'Seite': wische(pg, LANG, '#app .pl', 'scrollY', dy=-200), 'Fenster': wische(pg, LANG + "; fenster10({ type: 'rules' })", '#layer .sh', "document.querySelector('#layer .sh').scrollTop", dy=-200)}
+        block = LANG + "; seite10('game', { tab: 'table', statTab: 'block' })"; g['Tabelle seitwärts'] = wische(pg, block, '.tbls', "document.querySelector('.tbls').scrollLeft", dx=-150); g['Seite über der Tabelle'] = wische(pg, block.replace('n: 10, runden: 5', 'n: 3, runden: 19'), '.tbls', 'scrollY', dy=-100)
+        pg.evaluate("() => { zu10(); spiel8({ n: 3, runden: 9 }); }"); val = '.val' + akt('pad', **feld0)
+        schnell(pg, [mitte11(pg, val)], 60); auf = pg.evaluate("[ui.sheet && ui.sheet.type, document.querySelectorAll('#layer [data-act=padset]').length]"); schnell(pg, [mitte11(pg, '#layer ' + akt('padset', v=7))], 400); g['Auswahl'] = [*auf, zeigt(pg, feld0), pg.evaluate('ui.sheet')]
+        for pause in (60, 200): pg.evaluate("() => { zu10(); spiel8({ n: 3, runden: 9 }); }"); schnell(pg, [mitte11(pg, val)] * 2, pause); pg.wait_for_timeout(400); g[f'Zahl doppelt getippt, Pause {pause} ms'] = [pg.evaluate('ui.sheet && ui.sheet.type'), pg.evaluate('store.game.rounds[9].bids')]
+        pg.evaluate("() => { zu10(); fenster10({ type: 'feedback', withGame: false }); }"); schnell(pg, [mitte11(pg, '#fbtext')], 60); pg.keyboard.type('Hallo Welt'); schnell(pg, [mitte11(pg, '#fbtext')] * 2, 60); g['Textfeld'] = pg.evaluate("[document.activeElement.id, document.querySelector('#fbtext').value]"); return g
+    pg = neu11(); neu = verhalten(pg); ok(not pg.js, 'AK-4 und AK-5: keine Fehler' + ': '.join([''] + pg.js[:2])); pg.context.close(); pg = neu11(html=ohne(seite)); alt = verhalten(pg); pg.context.close()
+    for k, mind in [('Seite', 150), ('Fenster', 150), ('Tabelle seitwärts', 40), ('Seite über der Tabelle', 40)]: ok(neu[k] >= mind and abs(neu[k] - alt[k]) <= 20, f'AK-4: mit einem Finger scrollt: {k} ({neu[k]} px, ohne die Regel {alt[k]} px)')
+    gleich(neu['Auswahl'], ['pad', 11, '7', None], 'AK-5: ein Tipp auf die Zahl öffnet die Auswahl, die gewählte Zahl steht da')
+    for k in neu:
+        if 'doppelt' in k or k == 'Textfeld': gleich(neu[k], alt[k], f'AK-5: {k}: wie ohne die Regel')
+    gleich(neu['Textfeld'], ['fbtext', 'Hallo Welt'], 'Textfeld: Cursor setzen und schreiben geht')
+    gleich(re.findall(r'<meta name="viewport"[^>]*>', seite), ['<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">'], 'AK-6: die Zeile viewport ist unverändert')
+    m = re.findall(r'touchstart|touchmove|touchend|touchcancel|pointerdown|pointermove|gesturestart|gesturechange|dblclick|touchAction|touch-action:\s*(?!\s|manipulation)[^;}]*', seite); ok(not m, 'AK-6: kein Code fängt Berührungen ab, keine andere Regel sperrt' + (': ' + ', '.join(m[:4]) if m else ''))
+    pg = neu11(html=seite.replace(', user-scalable=no', '')); weit = []  # Chromium beachtet user-scalable=no, Safari nicht. Ohne diese Angabe zeigt sich, ob die Regel selbst den Zoom mit zwei Fingern lässt
+    for tun in [LANG, LANG + "; fenster10({ type: 'rules' })", LANG + "; seite10('game', { tab: 'table', statTab: 'block' })"]:
+        pg.evaluate(f'() => {{ zu10(); {tun}; }}'); pg.wait_for_timeout(100); finger(pg, [(170, 400, -60, 0), (220, 400, 60, 0)]); weit.append(round(pg.evaluate('visualViewport.scale'), 1)); finger(pg, [(60, 400, 105, 0), (330, 400, -105, 0)])
+    ok(all(x > 1.5 for x in weit), f'AK-6: mit zwei Fingern lässt sich zoomen, in der Runde, im Fenster und in der Tabelle ({weit})'); pg.context.close()
+
+    # AK-8: Die Messung schlägt an, wenn die Regel ganz oder nur in einem scrollenden Bereich fehlt
+    for was, wo, tun in [('ganz', None, LANG), ('nur im Fenster', '.sh', LANG + "; fenster10({ type: 'rules' })"), ('nur in der Tabelle', '.tbls', LANG + "; seite10('game', { tab: 'table', statTab: 'block' })"), ('nur im Textfeld', 'textarea', "fenster10({ type: 'feedback', withGame: false })")]:
+        x = ohne(seite, wo); pg = neu11(html=x); pg.evaluate(f'() => {{ zu10(); {tun}; }}'); m = pg.evaluate('ohne11()'); ok(x != seite and m, f'AK-8: Fehlt die Regel {was}, fällt es auf ({len(m)} Stellen)'); pg.context.close()
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
