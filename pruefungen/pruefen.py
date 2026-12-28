@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert fünf bis sechs Minuten."""
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert sieben bis acht Minuten."""
 import functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -690,9 +690,58 @@ with sync_playwright() as p:
       // Scrollende Bereiche, die gerade zu sehen sind
       window.rollt11 = () => [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && /auto|scroll/.test(getComputedStyle(e).overflowX + getComputedStyle(e).overflowY)).map(e => e.className || e.localName);
     }"""
-    offen11, rollt11 = [], set()
+    # WB-006: Tippflächen und Kontrast. Gemessen wird die Fläche, die wirklich auslöst, und der Kontrast nach WCAG 2.1 gegen die ungünstigste Farbe unter dem Text.
+    BAU12 = r"""() => {
+      const NAMEN = ['Anna', 'Ben', 'Clara', 'Dora', 'Emil', 'Fritz', 'Gerda', 'Hans', 'Ida', 'Jörg'], LANGE = ['Maximiliane-Sofi', 'Moritz', 'Miriam', 'Al', 'Bartholomäus-Jan', 'Bo', 'Hannah', 'Yvonne', 'Thomas', 'Wilhelmine'];
+      // Spiel mit den Merkmalen der Randfälle: lange Namen, zweistellige Zahlen, tief im Minus, Bombe und Wolke, Schwarzmagier
+      window.spiel12 = (o = {}) => { zu10(); const ed = o.ed || 'classic', g = partie(500, { edition: ed, mode: o.mode, laeuft: true, runden: o.runden || 1, namen: (o.namen ? LANGE : NAMEN).slice(0, o.n || 3) });
+        if (o.runden === 0 || o.hell) { g.rounds = [newRound(g, 0)]; g.current = 0; } Object.assign(g, { plusMinus: !!o.pm, hellsehen: !!o.hell, bidMode: o.bid || 'open' });
+        if (o.minus) g.rounds.forEach((r, k) => { if (r.done) { r.bids = r.bids.map(() => cardsIn(g, k)); r.tricks = r.tricks.map((_, i) => i ? 0 : cardsIn(g, k)); if (o.einig) r.bids = r.tricks.slice(); } });
+        const rd = g.rounds[g.current], d = dealerOf(g, g.current); rd.phase = o.phase || 'bid';
+        if (o.magier) g.rounds.forEach(r => { r.ex.mage = 0; r.ex.b[1] = 2; }); if (o.wolke) { rd.bomb = true; rd.cloud = { p: 0, d: 1 }; g.rounds[g.current - 1].cloud = { p: 1, d: -1 }; }
+        if (rd.bids) { rd.bids = rd.bids.map((_, i) => o.leer ? null : o.viel ? Math.min(10, cardsIn(g, g.current)) : 0); if (o.viel) rd.tricks = rd.tricks.map((_, i) => i ? 1 : cardsIn(g, g.current)); if (o.verboten) { rd.bids = rd.bids.map(() => 0); rd.bids[d] = cardsIn(g, g.current); } if (o.tipp) rd.tipped = rd.bids.map((_, i) => !i || o.tipp > 1); } else if (o.viel) { rd.ex.c = rd.ex.c.map((_, i) => i ? 12 : 0); rd.ex.w = rd.ex.w.map((_, i) => i ? 10 : 0); }
+        store.game = g; seite10('game', { tab: 'round', statTab: 'rank' }); };
+      window.bearb12 = falsch => { const r = store.game.current - 1, draft = JSON.parse(JSON.stringify(store.game.rounds[r])); if (falsch) draft.tricks = draft.tricks.map(() => 5); fenster10({ type: 'edit', r, draft }); };
+      const rund = x => Math.round(x * 100) / 100, wort = e => (e.getAttribute('aria-label') || e.placeholder || e.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 28);
+      window.wer12 = e => { const p = e.closest('.pl, .exw, .prow'); return (e.dataset.act || e.className || e.localName) + (e.dataset.f ? ' ' + e.dataset.f : '') + ' „' + wort(e) + '“' + (p ? ' bei ' + ((p.querySelector('.nm b') || {}).textContent || 'Zeile ' + ([...p.parentNode.children].indexOf(p) + 1)) : ''); };
+      const ZIEL = '[data-act], a[href], input, textarea';
+      // Alles, was man antippen kann. Liegt ein Fenster darüber, zählt nur das Fenster mit der Werbefläche. Die Fläche neben dem Fenster und Links mitten im Text zählen nicht.
+      window.ziele12 = () => { const auf = document.querySelector('#layer .ov, #layer .full'); return [...document.querySelectorAll(ZIEL)].filter(e => e.getClientRects().length && e.type !== 'file' && e.dataset.act !== 'ovclose' && !e.closest('.lockc') && (!auf || e.closest('#layer, #adbar')) && !(e.matches('a[href]') && e.closest('p, li, h1, h2, h3') && !e.closest('.nav, .legal'))); };
+      const trifft = (e, x, y) => { const t = document.elementFromPoint(x, y); return !!t && t.closest(ZIEL) === e; };
+      // Gezeichnete Fläche, soweit sie in ihrem scrollenden Bereich und auf dem Bildschirm liegt
+      const gezeichnet = e => { let { left, right, top, bottom } = e.getBoundingClientRect(); for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX)) { const q = p.getBoundingClientRect(); left = Math.max(left, q.left); right = Math.min(right, q.right); } return { left: Math.max(left, 0), right: Math.min(right, innerWidth), top: Math.max(top, 0), bottom: Math.min(bottom, innerHeight) }; };
+      const strecke = (e, x, y, dx, dy) => { let n = 0; while (n < 70 && trifft(e, x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
+      window.mass12 = e => { e.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }); const r = gezeichnet(e), x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2; if (!trifft(e, x, y)) return [0, 0]; return [strecke(e, x, y, -1, 0) + strecke(e, x, y, 1, 0) + 1, strecke(e, x, y, 0, -1) + strecke(e, x, y, 0, 1) + 1]; };
+      // Stellen auf dem gezeichneten Knopf, die etwas anderes auslösen. Außerhalb der runden Ecken ist nichts gezeichnet.
+      const daneben = e => { const r = gezeichnet(e), b = r.right - r.left, h = r.bottom - r.top, s = getComputedStyle(e).borderTopLeftRadius, k = Math.min(b / 2, h / 2, s.endsWith('%') ? 1e4 : parseFloat(s) || 0), f = [], sx = Math.max(5, b / 14), sy = Math.max(5, h / 9);
+        for (let y = r.top + 1; y < r.bottom - 1; y += sy) for (let x = r.left + 1; x < r.right - 1; x += sx) { const cx = Math.max(r.left + k - x, x - (r.right - k), 0), cy = Math.max(r.top + k - y, y - (r.bottom - k), 0); if (Math.hypot(cx, cy) > k - 1 && cx && cy) continue; if (!trifft(e, x, y)) { const t = document.elementFromPoint(x, y), z = t && t.closest(ZIEL); f.push(z ? wer12(z) : 'nichts'); } }
+        return f; };
+      window.klein12 = (schmal = 44) => { document.querySelectorAll('.toast').forEach(t => t.remove()); const f = [], sy = scrollY, sh = document.querySelector('#layer .sh'), st = sh && sh.scrollTop; ziele12().forEach(e => { const [b, h] = mass12(e), min = e.closest('.ex') && e.matches('button') ? schmal : 44; if (b < min || h < 44) f.push(`${wer12(e)} ist ${b} x ${h} px`); const d = daneben(e); if (d.length) f.push(`auf ${wer12(e)} löst ein Tipp ${d[0]} aus`); }); scrollTo(0, sy); if (sh) sh.scrollTop = st; return f; };
+
+      const farben = s => [...s.matchAll(/rgba?\(([^)]*)\)|color\(srgb ([^)]*)\)/g)].map(m => { const z = (m[1] || m[2]).split(/[\s,\/]+/).filter(Boolean).map(Number); return m[1] ? [z[0], z[1], z[2], z[3] ?? 1] : [z[0] * 255, z[1] * 255, z[2] * 255, z[3] ?? 1]; });
+      const auf = (o, u) => [0, 1, 2].map(i => o[i] * o[3] + u[i] * (1 - o[3])).concat(1), hell = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+      const verhaeltnis = (a, b) => { const x = hell(a), y = hell(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+      // Alle Farben, die unter einem Element liegen können: von außen nach innen gelegt, bei Verläufen jede Farbe des Verlaufs
+      const lage = (g, s) => { let l = g; const c = farben(s.backgroundColor)[0]; if (c && c[3]) l = l.map(u => auf(c, u)); if (/gradient/.test(s.backgroundImage) && !/text/.test(s.webkitBackgroundClip + s.backgroundClip)) l = farben(s.backgroundImage).flatMap(v => l.map(u => auf(v, u))); return [...new Map(l.map(x => [x.map(Math.round).join(), x])).values()].slice(0, 40); };
+      const unter = e => { const k = []; for (let p = e; p; p = p.parentElement) k.unshift(p); let g = [[255, 255, 255, 1]]; k.forEach(p => { g = lage(g, getComputedStyle(p)); if (p === document.body) { const v = getComputedStyle(p, '::before'); if (v.content !== 'none') g = lage(g, v); } }); return g; };
+      const FREI = '.av, .lockc, .bl, .plock i, [disabled], script, style';  // Ausnahmen der Spezifikation: Anfangsbuchstaben, unscharfe Premium-Inhalte, gesperrte Knöpfe
+      window.blass12 = () => { const f = new Set(), fenster = document.querySelector('#layer .ov, #layer .full');
+        const pruef = (e, text, c, s) => { let d = 1, px = parseFloat(s.fontSize); for (let p = e; p; p = p.parentElement) d *= +getComputedStyle(p).opacity; const m = e.ownerSVGElement && e.getScreenCTM(); if (m) px *= m.a;
+          const min = px >= 24 || (px >= 18.66 && +s.fontWeight >= 700) ? 3 : 4.5, v = Math.min(...unter(e).flatMap(u => c.map(o => verhaeltnis(auf([o[0], o[1], o[2], o[3] * d], u), u)))); if (v < min) f.add(`„${text.slice(0, 30)}“ (${(e.className.baseVal ?? e.className) || e.parentElement.className || e.localName}) hat ${rund(v)} statt ${min}`); };
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), b = document.createRange();
+        while (w.nextNode()) { const n = w.currentNode, e = n.parentElement, t = n.data.replace(/\s+/g, ' ').trim(); if (!t || e.closest(FREI) || (fenster && !e.closest('#layer, #adbar, .toast'))) continue; b.selectNodeContents(n); if (!b.getClientRects().length) continue; const s = getComputedStyle(e); if (s.visibility === 'hidden') continue;
+          pruef(e, t, farben(e.ownerSVGElement ? s.fill : farben(s.webkitTextFillColor)[0][3] ? s.webkitTextFillColor : s.backgroundImage), s); }
+        document.querySelectorAll('input, textarea').forEach(e => { if (!e.getClientRects().length || e.type === 'file' || (fenster && !e.closest('#layer'))) return; const s = getComputedStyle(e), p = getComputedStyle(e, '::placeholder'); if (e.placeholder) pruef(e, e.placeholder, farben(p.color).map(c => [c[0], c[1], c[2], c[3] * p.opacity]), s); pruef(e, 'Eingabe', farben(s.color), s); });
+        return [...f]; };
+    }"""
+    offen11, rollt11, offen12 = [], set(), []
+    def lesbar12(pg, wo):
+        """AK-1 bis AK-3 und AK-6 an einer Ansicht: jede Tippfläche groß genug und eindeutig, jeder Text kräftig genug"""
+        f = pg.evaluate('blass12()') + pg.evaluate('w => klein12(w)', 44 if pg.viewport_size['width'] >= 390 else 38)
+        if f: offen12.append(wo); ok(False, f'WB-006, {wo}, {pg.viewport_size["width"]} px, {pg.evaluate("document.documentElement.dataset.theme || matchMedia(`(prefers-color-scheme: dark)`).matches")}: ' + ' | '.join(f[:4]) + (f' und {len(f) - 4} weitere' if len(f) > 4 else ''))
+        return not f
     def neu10(stand=None, thema='dark', breite=390):
-        pg = neu7(stand or '{}', thema); pg.set_viewport_size({'width': breite, 'height': 844}); pg.emulate_media(reduced_motion='reduce'); pg.evaluate(BAU10); pg.evaluate(BAU11); return pg
+        pg = neu7(stand or '{}', thema); pg.set_viewport_size({'width': breite, 'height': 844}); pg.emulate_media(reduced_motion='reduce'); pg.evaluate(BAU10); pg.evaluate(BAU11); pg.evaluate(BAU12); return pg
     stationen = [0]
     def schau(pg, wo, muss=(), erlaubt=(), tun=None):
         """Eine Station: erst hingehen, dann muss jeder genannte Text dastehen und kein fremder Name außer den erlaubten"""
@@ -705,7 +754,7 @@ with sync_playwright() as p:
         if f: ok(False, f'WB-005, {wo}: ' + ' | '.join(f[:4]))
         o = pg.evaluate('ohne11()'); rollt11.update(pg.evaluate('rollt11()'))
         if o: offen11.append(wo); ok(False, f'WB-008, Doppeltipp zoomt, {wo}: ' + ', '.join(o[:4]) + (f' und {len(o) - 4} weitere' if len(o) > 4 else ''))
-        return not f
+        lesbar12(pg, wo); return not f
     def reihe(was, gut): ok(all(gut), f'{was}: {len(gut)} Ansichten' + ('' if all(gut) else f', {gut.count(False)} davon mit Fehler'))
     PARTIEN = [('Klassik', "{}"), ('Klassik · Einfarbig', "{ mode: 'einfarbig' }"), ('Klassik · Maximus', "{ mode: 'maximus' }"), ('Jubiläum', "{ edition: 'jubi' }"), ('Junior', "{ edition: 'junior' }"), ('Extrem', "{ edition: 'extreme' }")]
     ALLE = "PARTIEN.map((o, i) => partie(700 + i, o))"
@@ -867,7 +916,7 @@ with sync_playwright() as p:
     def neu11(breite=390, hoehe=844, thema='dark', premium=False, html=None):
         """Handy mit BAU8, BAU10 und BAU11, auf Wunsch mit einer geänderten Fassung der App"""
         if html is not None: ersatz['/'] = (200, html.encode())
-        pg = neu8(breite, hoehe, premium, thema); pg.evaluate(BAU10); pg.evaluate(BAU11); ersatz.clear(); return pg
+        pg = neu8(breite, hoehe, premium, thema); pg.evaluate(BAU10); pg.evaluate(BAU11); pg.evaluate(BAU12); ersatz.clear(); return pg
     LAGE = "() => { const s = document.querySelector('#layer .sh'), v = visualViewport; return [v.scale, v.offsetLeft, v.offsetTop, scrollX, scrollY, s ? s.scrollTop : null]; }"
     def mitte11(pg, wo):
         """Mitte eines Bedienelements, vorher in den sichtbaren Bereich geholt"""
@@ -949,5 +998,112 @@ with sync_playwright() as p:
     # AK-8: Die Messung schlägt an, wenn die Regel ganz oder nur in einem scrollenden Bereich fehlt
     for was, wo, tun in [('ganz', None, LANG), ('nur im Fenster', '.sh', LANG + "; fenster10({ type: 'rules' })"), ('nur in der Tabelle', '.tbls', LANG + "; seite10('game', { tab: 'table', statTab: 'block' })"), ('nur im Textfeld', 'textarea', "fenster10({ type: 'feedback', withGame: false })")]:
         x = ohne(seite, wo); pg = neu11(html=x); pg.evaluate(f'() => {{ zu10(); {tun}; }}'); m = pg.evaluate('ohne11()'); ok(x != seite and m, f'AK-8: Fehlt die Regel {was}, fällt es auf ({len(m)} Stellen)'); pg.context.close()
+    # 12. Tippflächen und Lesbarkeit (WB-006). Der Rundgang aus Abschnitt 10 hat schon jede Ansicht bei 390 px gemessen, hier kommen 320 px, beide Aussehen und die Randfälle dazu.
+    STAT12 = [
+        ('Startseite leer', "store.game = null; store.history = []; store.paused = []; seite10('home')"),
+        ('Startseite mit Spielen', "store.game = partie(1, { laeuft: true }); store.history = [partie(2), partie(3, { edition: 'extreme' })]; store.paused = [partie(4, { laeuft: true }), partie(5, { laeuft: true, mode: 'einfarbig' })]; seite10('home')"),
+        ('Startseite, neue Partie mit Verlauf', "store.game = null; store.paused = []; seite10('home')"),
+        ('Startseite mit Hinweis zum Installieren', "window.canHintInstall = () => true; store.game = partie(1, { laeuft: true }); seite10('home')"),
+        ('Startseite mit Knopf zum Installieren', "installPrompt = { prompt() {}, userChoice: Promise.resolve({}) }; seite10('home')"),
+        *[(f'Einrichten {ed} {mode}, {n} Spieler', f"installPrompt = null; window.canHintInstall = () => false; store.game = null; store.history = [partie(2, {{ namen: ['Al', 'Maximiliane-Sofi', 'Jo'] }})]; store.setup = {{ ...defaultSetup(), edition: '{ed}', mode: '{mode}', players: Array.from({{ length: {n} }}, (_, i) => ({{ name: i % 2 ? 'Name ' + i : '', color: COLORS[i % 10] }})) }}; seite10('setup')")
+          for ed, mode, n in [('classic', 'standard', 3), ('classic', 'einfarbig', 5), ('classic', 'maximus', 10), ('jubi', 'standard', 6), ('junior', 'standard', 2), ('extreme', 'standard', 3), ('extreme', 'standard', 5)]],
+        *[(f'Runde {was}', f'spiel12({o})') for was, o in [
+            ('Klassik, Vorhersage', '{}'), ('Klassik, Vorhersage leer', '{ leer: 1 }'), ('Klassik, Stiche', "{ phase: 'tricks' }"), ('Plus/Minus Eins, verboten gewählt', '{ pm: 1, runden: 9, verboten: 1 }'), ('Plus/Minus Eins, andere Zahl', '{ pm: 1, runden: 9, namen: 1, viel: 1 }'),
+            ('Minuspunkte', "{ phase: 'tricks', runden: 15, minus: 1, namen: 1 }"), ('10 Spieler, Vorhersage', '{ n: 10, runden: 5, viel: 1 }'), ('10 Spieler, Stiche', "{ n: 10, runden: 5, phase: 'tricks', viel: 1 }"), ('zu viele Stiche', "{ phase: 'tricks', runden: 3, viel: 1 }"), ('fester Trumpf', "{ mode: 'maximus' }"),
+            ('Verdeckt', "{ bid: 'hidden' }"), ('Verdeckt, getippt', "{ bid: 'hidden', tipp: 1 }"), ('Geheim, Stiche', "{ bid: 'secret', phase: 'tricks' }"), ('Geheim, Hinweis unter dem Knopf', "{ bid: 'secret', pm: 1, runden: 9, verboten: 1, tipp: 2 }"), ('Hellsehen', '{ hell: 1 }'),
+            ('Jubiläum, Vorhersage', "{ ed: 'jubi' }"), ('Jubiläum, Bombe und Wolke', "{ ed: 'jubi', phase: 'tricks', wolke: 1, runden: 11, n: 5 }"), ('Junior, Stiche', "{ ed: 'junior', phase: 'tricks' }"),
+            ('Extrem', "{ ed: 'extreme' }"), ('Extrem, 5 Spieler, Schwarzmagier', "{ ed: 'extreme', n: 5, runden: 3, namen: 1, magier: 1, viel: 1 }")]],
+        *[(f'Fenster {was}', f"spiel12({o}); " + {'bearb': 'bearb12()', 'falsch': 'bearb12(true)'}.get(s, f'fenster10({s})')) for was, o, s in [
+            ('Zahlenauswahl', '{ runden: 9, pm: 1 }', "{ type: 'pad', ctx: 'live', r: 9, i: dealerOf(store.game, 9), f: 'bids' }"), ('Zahlenauswahl Extrem', "{ ed: 'extreme' }", "{ type: 'pad', ctx: 'live', r: 1, i: 0, f: 'c' }"),
+            ('Handy weitergeben', "{ bid: 'hidden' }", "{ type: 'pass', i: 0, stage: 'hand' }"), ('verdeckter Tipp', "{ bid: 'hidden', runden: 9 }", "{ type: 'pass', i: 0, stage: 'pick' }"),
+            ('Ergebnis', '{ runden: 4, n: 6 }', "{ type: 'result', r: 3 }"), ('Ergebnis Extrem', "{ ed: 'extreme', runden: 3 }", "{ type: 'result', r: 2 }"), ('Menü', '{}', "{ type: 'menu' }"), ('Nachfrage', '{}', "{ type: 'confirm', title: 'Spiel verwerfen?', text: 'Alle Eingaben dieses Spiels gehen verloren.', yes: 'dodiscard', yesLabel: 'Verwerfen' }"),
+            ('Trumpf', '{}', "{ type: 'trump' }"), ('Runde korrigieren', '{ runden: 6 }', "{ type: 'pickround' }"), ('Runde bearbeiten', '{ runden: 9, namen: 1 }', 'bearb'), ('Runde bearbeiten, Fehler', '{ runden: 9, n: 10 }', 'falsch'), ('Runde bearbeiten, Hinweis', '{ runden: 9, pm: 1, minus: 1, n: 3, einig: 1 }', 'bearb'),
+            ('Runde bearbeiten Jubiläum', "{ ed: 'jubi', runden: 3, wolke: 1 }", 'bearb'), ('Runde bearbeiten Extrem', "{ ed: 'extreme', runden: 3, magier: 1, n: 5 }", 'bearb'), ('Premium', '{}', "{ type: 'paywall' }"), ('Einstellungen', '{}', "{ type: 'settings' }"),
+            ('Feedback', '{}', "{ type: 'feedback', withGame: true }"), ('Text kopieren', '{}', "{ type: 'fbcopy', text: 'Text' }"), ('Spielerdetails', '{ runden: 6 }', "{ type: 'player', i: 0 }"), ('Regeln', '{}', "{ type: 'rules' }")]],
+        *[(f'Tabelle {tab}, {was}', f"spiel12({o}); seite10('game', {{ tab: 'table', statTab: '{tab}' }})") for tab in ['rank', 'block', 'chart'] for was, o in [('Klassik', "{ runden: 9, phase: 'tricks' }"), ('Extrem mit 5', "{ ed: 'extreme', runden: 3, n: 5, magier: 1 }"), ('10 Spieler, Minus', '{ n: 10, runden: 5, minus: 1 }')]],
+        ('Tabelle ohne Runde', "spiel12({ runden: 0 }); seite10('game', { tab: 'table', statTab: 'rank' })"),
+        ('Siegerseite', "ui.view = partie(8, { runden: 20 }); zu10(); ui.screen = 'end'; render()"), ('Siegerseite Extrem', "ui.view = partie(8, { edition: 'extreme', runden: 6 }); zu10(); ui.screen = 'end'; render()"),
+        ('Meldung', "seite10('home'); toast('Kurze Meldung')")]
+    ok(not offen12, f'AK-1 bis AK-3, AK-6: auch im Rundgang aus Abschnitt 10 ist jede Tippfläche groß genug und jeder Text lesbar' + (f', nicht in {len(offen12)} Ansichten' if offen12 else ''))
+    # AK-1 bis AK-3 und AK-6: jede Ansicht, 390 und 320 px, hell und dunkel, mit und ohne Premium
+    for breite in [390, 320]:
+        for thema in ['light', 'dark']:
+            for premium in [False, True]:
+                pg = neu11(breite, 844, thema, premium); gut = []; f = []
+                for wo, tun in STAT12:
+                    pg.evaluate(f'() => {{ zu10(); {tun}; }}'); gut.append(lesbar12(pg, wo))
+                    if pg.evaluate('document.documentElement.scrollWidth > innerWidth || (s => s && s.scrollWidth > s.clientWidth)(document.querySelector("#layer .sh"))'): f.append(wo)
+                art = f'{breite} px, {thema}, {"mit" if premium else "ohne"} Premium'; reihe(f'AK-1 bis AK-3, AK-6: Tippflächen und Kontrast, {art}', gut); ok(not f and not pg.js, f'Keine Ansicht ist breiter als der Bildschirm, keine Fehler, {art}' + (': ' + ', '.join(f + pg.js[:2]) if f or pg.js else '')); pg.context.close()
+    # AK-4: Extrem. Alles zu sehen, die Karte bleibt niedrig, jeder Tipp trifft den richtigen Zähler, auch am Rand der gezeichneten Knöpfe
+    for wo in ['live', 'edit']:
+        pg = neu11(390, 844, 'light'); pg.evaluate("spiel12({ ed: 'extreme', n: 5, runden: 3, namen: 1, viel: 1 })"); r12 = 3 if wo == 'live' else 2
+        if wo == 'edit': pg.evaluate('bearb12()')
+        k = pg.evaluate("w => [...document.querySelectorAll((w === 'edit' ? '#layer' : '#app') + ' .exw')].map(e => [Math.round(e.getBoundingClientRect().height), e.innerText.replace(/\\s+/g, ' ')])", wo)
+        ok(len(k) == 5 and all(h <= 170 for h, _ in k), f'AK-4: Karte bei Extrem höchstens 170 px hoch, {wo} ({[h for h, _ in k]})')
+        ok(all(all(w in t for w in ['Strafpunkte bisher', 'Diese Runde: ', 'Farbig ×2', 'Schwarz ×3', 'Weiß ×4']) for _, t in k), f'AK-4: Name, Strafpunkte, diese Runde und drei beschriftete Zähler stehen da, {wo}'); f = []
+        for i in [0, 4]:
+            for feld in 'cbw':
+                lies = "([w, r, i, f]) => { const x = (w === 'edit' ? ui.sheet.draft : store.game.rounds[r]).ex; return [x.c[i], x.b[i], x.w[i]]; }"
+                pg.evaluate("([w, r]) => { const x = (w === 'edit' ? ui.sheet.draft : store.game.rounds[r]).ex; ['c', 'b', 'w'].forEach(f => x[f] = x[f].map(() => 0)); }", [wo, r12])
+                for act, anteil, soll in [('inc', .15, 1), ('inc', .5, 2), ('inc', .85, 3), ('dec', .15, 2), ('dec', .5, 1), ('dec', .85, 0)]:
+                    x, y = mitte11(pg, akt(act, ctx=wo, i=i, f=feld)); b12 = pg.evaluate('s => document.querySelector(s).getBoundingClientRect().width', akt(act, ctx=wo, i=i, f=feld)); schnell(pg, [(x + (anteil - .5) * b12, y)], 20); ist = pg.evaluate(lies, [wo, r12, i, feld])
+                    if ist != [soll if feld == z else 0 for z in 'cbw']: f.append(f'{act} {feld} bei Spieler {i + 1}: {ist}')
+        ok(not f and not pg.js, f'AK-2: jeder Tipp auf Minus und Plus bei Extrem trifft den richtigen Zähler, {wo}' + (': ' + ' | '.join((f + pg.js)[:3]) if f or pg.js else '')); pg.context.close()
+    # AK-2: „Nach oben“ und „Entfernen“ liegen dicht nebeneinander
+    pg = neu11(); pg.evaluate("() => { store.game = null; store.setup = { ...defaultSetup(), players: ['A', 'B', 'C', 'D'].map((x, i) => ({ name: x, color: COLORS[i] })) }; seite10('setup'); }"); r = pg.locator('[data-act="pup"][data-i="2"]').bounding_box()
+    schnell(pg, [(r['x'] + r['width'] - 2, r['y'] + 17)], 40); gleich(pg.evaluate("store.setup.players.map(p => p.name).join('')"), 'ACBD', 'AK-2: der rechte Rand von „Nach oben“ verschiebt'); r = pg.locator('[data-act="pdel"][data-i="2"]').bounding_box()
+    schnell(pg, [(r['x'] + 2, r['y'] + 17)], 40); gleich(pg.evaluate("store.setup.players.map(p => p.name).join('')"), 'ACD', 'AK-2: der linke Rand von „Entfernen“ entfernt'); pg.context.close()
+    # AK-8: Bei 320 px ist jeder Name bis sechs Buchstaben ganz zu lesen, nichts liegt übereinander, die Werbung passt in ihre Fläche
+    for thema in ['light', 'dark']:
+        pg = neu11(320, 844, thema); f = []
+        for namen in [['Hannah', 'Moritz', 'Yvonne'], ['WWWWWW', 'MMMMMM', 'Jürgen'], ['Anna', 'Andrea', 'Maximiliane-Sofi', 'Al', 'Bo', 'Thomas', 'Miriam', 'Jo', 'Ida', 'Ulrike']]:
+            for o in ["{}", "{ phase: 'tricks', runden: 5, minus: 1 }", "{ pm: 1, runden: 5 }", "{ ed: 'jubi', phase: 'tricks', runden: 3, wolke: 1, viel: 1 }", "{ bid: 'hidden', tipp: 1 }", "{ ed: 'junior', phase: 'tricks' }"]:
+                if len(namen) > 6 and 'junior' in o: continue
+                pg.evaluate(f"namen => {{ spiel12({{ ...{o}, n: namen.length }}); store.game.players.forEach((p, i) => p.name = namen[i]); tagPlayers(store.game.players); render(); }}", namen)
+                f += pg.evaluate("""() => { const f = [], b = document.createRange(), kasten = e => e.getBoundingClientRect(), schneidet = (a, b) => a.left < b.right - .5 && b.left < a.right - .5 && a.top < b.bottom - .5 && b.top < a.bottom - .5;
+                  document.querySelectorAll('.pl .nm b, .gmeta .gn').forEach(e => { if (e.textContent.length <= 6 && e.scrollWidth > e.clientWidth) f.push(e.textContent + ' ist abgeschnitten'); });
+                  document.querySelectorAll('.pl, .sbar, .gmeta .pill, #adbar').forEach(z => { const k = kasten(z), felder = [...z.querySelectorAll('.av, .bidchip, .stp, .secbtn, .badge, .tag, .adtag, .adcta')], w = document.createTreeWalker(z, NodeFilter.SHOW_TEXT);
+                    while (w.nextNode()) { const n = w.currentNode, e = n.parentElement; if (!n.data.trim()) continue; b.selectNodeContents(n); const kurz = e.closest('.nm b, .gn') && e.scrollWidth > e.clientWidth; for (const q of b.getClientRects()) { if (kurz) continue;
+                      if (q.left < k.left - .5 || q.right > k.right + .5 || q.top < k.top - .5 || q.bottom > k.bottom + .5) f.push(`„${n.data.trim()}“ ragt aus ${z.className || z.id}`); felder.forEach(x => { if (!x.contains(n) && schneidet(q, kasten(x))) f.push(`„${n.data.trim()}“ liegt unter ${x.className}`); }); } } });
+                  return f; }""")
+        ok(not f and not pg.js, f'AK-8: Namen bis sechs Buchstaben ganz lesbar, nichts verdeckt, Werbung passt, 320 px, {thema}' + (': ' + ' | '.join(sorted(set(f + pg.js))[:4]) if f or pg.js else '')); pg.context.close()
+    # AK-9: Schalter mit Namen, Rolle und Zustand, so wie der Browser sie Vorleseprogrammen meldet
+    pg = neu11(); f = []; zahl12 = 0
+    for tun in ["store.game = null; store.setup = { ...defaultSetup(), edition: 'jubi' }; seite10('setup')", "store.setup = { ...defaultSetup(), edition: 'classic' }; seite10('setup')", "store.setup = { ...defaultSetup(), edition: 'extreme' }; seite10('setup')", "store.setup = { ...defaultSetup(), edition: 'extreme', players: COLORS.slice(0, 4).map(c => ({ name: '', color: c })) }; seite10('setup')",
+                "spiel12({ ed: 'jubi', phase: 'tricks' })", "spiel12({ ed: 'jubi', phase: 'tricks' }); bearb12()", "spiel12(); fenster10({ type: 'feedback', withGame: true })"]:
+        pg.evaluate(f'() => {{ zu10(); {tun}; }}'); wo12 = '#layer' if pg.locator('#layer .sh').count() else '#app'; namen = pg.evaluate("w => [...document.querySelectorAll(w + ' .sw')].map(e => e.closest('.tg').querySelector('b').textContent)", wo12)
+        if not namen: f.append('kein Schalter bei ' + tun[:40])
+        for x in namen:
+            zahl12 += 1; s12 = lambda an: pg.locator(wo12).get_by_role('switch', name=x, exact=True, checked=an).count(); an = pg.evaluate("([w, x]) => [...document.querySelectorAll(w + ' .sw')].find(e => e.closest('.tg').querySelector('b').textContent === x).classList.contains('on')", [wo12, x])
+            if [s12(an), s12(not an)] != [1, 0]: f.append(f'{x}: Zustand {an} wird nicht gemeldet')
+            pg.locator(wo12).get_by_role('switch', name=x, exact=True).click(); pg.wait_for_timeout(60)
+            if [s12(an), s12(not an)] != [0, 1]: f.append(f'{x}: nach dem Umschalten stimmt der Zustand nicht')
+    ok(not f and zahl12 >= 9 and not pg.js, f'AK-9: {zahl12} Schalter nennen Namen, Rolle und Zustand, auch nach dem Umschalten' + (': ' + ' | '.join((f + pg.js)[:4]) if f or pg.js else '')); pg.context.close()
+    # AK-10: Hilfe und Rechtstexte folgen dem Aussehen des Geräts
+    for breite in [390, 320]:
+        for thema in ['light', 'dark']:
+            c = b.new_context(viewport={'width': breite, 'height': 844}, has_touch=True, is_mobile=True, locale='de-DE', color_scheme=thema); pg = c.new_page(); gut = []
+            for datei12 in recht: pg.goto(URL + datei12); pg.evaluate(BAU12); gut.append(lesbar12(pg, f'{datei12}, {thema}') and pg.evaluate("document.querySelectorAll('.nav a').length === 5 && ziele12().length === 5 && document.documentElement.scrollWidth <= innerWidth"))
+            ok(all(gut), f'AK-10: Hilfe und Rechtstexte lesbar, Menüzeile groß genug, {breite} px, {thema}'); c.close()
+    # AK-6: Unter einem Knopf mit Schatten beginnt der Hinweis erst, wo der Schatten ausläuft. Den Schatten selbst rechnet die Messung oben nicht mit.
+    pg = neu11(390, 844, 'light'); m = []
+    for wo in ['Runde Extrem', 'Runde Geheim, Hinweis unter dem Knopf', 'Fenster Runde bearbeiten, Hinweis']: pg.evaluate(f'() => {{ zu10(); {dict(STAT12)[wo]}; }}'); m += pg.evaluate("[...document.querySelectorAll('.btn:not([disabled]) + .hint')].filter(e => e.textContent && (!ui.sheet || e.closest('#layer'))).map(e => Math.round(e.getBoundingClientRect().top - e.previousElementSibling.getBoundingClientRect().bottom))")
+    ok(len(m) == 3 and min(m) >= 20, f'AK-6: Hinweise stehen unter dem Schatten des Knopfs ({m} px Abstand)'); pg.context.close()
+    # AK-7: Nebentext bleibt heller als der Haupttext, die orangen Flächen und Balken behalten ihre Farbe
+    FARBEN = {'light': ['#D0814B', '#DE9A6C', '#F0C7A8', '#3F8F63', '#C2493D'], 'dark': ['#D98B56', '#E6A57A', '#6E4A35', '#6CC191', '#EE7F70']}
+    for thema, soll in FARBEN.items():
+        pg = neu11(390, 844, thema); gleich(pg.evaluate("['--g-done1', '--g-done2', '--g-cur', '--ok-f', '--bad-f'].map(x => getComputedStyle(document.documentElement).getPropertyValue(x).trim())"), soll, f'AK-7: Bogen und Balken in den bisherigen Farben, {thema}')
+        m = pg.evaluate("() => { spiel12(); const f = s => getComputedStyle(document.querySelector(s)).color.match(/\\d+/g).map(Number).reduce((a, b) => a + b) / 3; return [f('.sbar .l'), f('.pl .nm b')]; }"); ok(abs(m[0] - m[1]) > 50, f'AK-7: Nebentext hebt sich vom Haupttext ab, {thema} ({m[0]:.0f} zu {m[1]:.0f})'); pg.context.close()
+    # AK-12: Die Messung schlägt an und nennt das Element
+    for was, alt12, neu12, stelle12 in [('Tippfläche auf 40 px', '.mbtn::after,.mage::after{inset:-6px}', '.mbtn::after,.mage::after{inset:-3px}', 'pup „Nach oben“'), ('Zähler auf 40 px', '.stp .val::after{inset:-7px -2px}', '.stp .val::after{inset:-1px 1px}', 'pad bids'), ('altes Grau', '--muted:#61646B', '--muted:#8C8F96', 'Pkt.')]:
+        pg = neu11(390, 844, 'light', html=seite.replace(alt12, neu12)); m = []
+        for tun in ["store.game = null; seite10('setup')", 'spiel12({ runden: 9 })']: pg.evaluate(f'() => {{ zu10(); {tun}; }}'); m += pg.evaluate('klein12().concat(blass12())')
+        ok(alt12 in seite and any(stelle12 in x for x in m), f'AK-12: {was} fällt auf ({len(m)} Stellen, zum Beispiel {m[0] if m else "keine"})'); pg.context.close()
+    if BILDER:
+        for thema in ['light', 'dark']:
+            pg = neu11(390, 844, thema)
+            for wo, tun in STAT12:
+                if wo in ('Startseite mit Spielen', 'Runde Klassik, Stiche', 'Runde Extrem', 'Fenster Runde bearbeiten', 'Fenster Premium'): pg.evaluate(f'() => {{ zu10(); {tun}; }}'); bild7(pg, f'wb006_{thema}_{re.sub(r"[^a-z]+", "_", wo.lower())}')
+            pg.context.close()
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
