@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert sieben bis acht Minuten."""
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert neun bis zehn Minuten."""
 import functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -1034,6 +1034,36 @@ with sync_playwright() as p:
                     pg.evaluate(f'() => {{ zu10(); {tun}; }}'); gut.append(lesbar12(pg, wo))
                     if pg.evaluate('document.documentElement.scrollWidth > innerWidth || (s => s && s.scrollWidth > s.clientWidth)(document.querySelector("#layer .sh"))'): f.append(wo)
                 art = f'{breite} px, {thema}, {"mit" if premium else "ohne"} Premium'; reihe(f'AK-1 bis AK-3, AK-6: Tippflächen und Kontrast, {art}', gut); ok(not f and not pg.js, f'Keine Ansicht ist breiter als der Bildschirm, keine Fehler, {art}' + (': ' + ', '.join(f + pg.js[:2]) if f or pg.js else '')); pg.context.close()
+    # AK-1 bis AK-3 mit echten Berührungen: Ein Finger ist breit, und der Browser rückt ihn auf das nächste Element, das er für tippbar hält. Das sieht die Messung der Lage oben nicht.
+    # Je Ansicht das erste und das letzte Element jeder Art, knapp vor dem Rand seiner Fläche links, rechts, oben und unten (breite Knöpfe werden beim Drücken bis zu 3 % kleiner). Was in derselben Größe schon in einer anderen Ansicht dran war, wird nicht wiederholt. Gesperrte Knöpfe lösen nichts aus.
+    FINGER12 = """() => { const T = '[data-act], a[href], input, textarea', trifft = (e, x, y) => { const t = document.elementFromPoint(x, y); return !!t && t.closest(T) === e; };
+      window.traf12 = null; addEventListener('click', e => { window.traf12 = e.target.closest(T) || e.target; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+      window.proben12 = () => { const art = new Map(); ziele12().filter(e => !e.disabled).forEach(e => { const k = [e.dataset.act || e.localName, e.dataset.f, e.dataset.ctx].join(), l = art.get(k) || []; art.set(k, [l[0] || e, e]); }); window.Z12 = [...new Set([...art.values()].flat())]; return Z12.length; };
+      window.schon12 = new Set();
+      window.rand12 = k => { const e = Z12[k]; mass12(e); const r = e.getBoundingClientRect(), x = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2, weit = (dx, dy) => { let n = 0; while (n < 400 && trifft(e, x + dx * (n + 1), y + dy * (n + 1))) n++; return Math.max(n - 1 - Math.floor(n * .04), 0); };
+        const [l, re, o, u] = [weit(-1, 0), weit(1, 0), weit(0, -1), weit(0, 1)], art = [e.dataset.act || e.localName, e.dataset.f, e.dataset.ctx, l, re, o, u].join(); if (schon12.has(art)) return []; schon12.add(art);
+        return [['links', x - l, y], ['rechts', x + re, y], ['oben', x, y - o], ['unten', x, y + u]]; };
+      window.antwort12 = k => new Promise(r => { let n = 0; const s = () => traf12 || n++ > 30 ? r(traf12 === Z12[k] ? '' : traf12 ? wer12(traf12) : 'nichts') : setTimeout(s, 8); s(); }); }"""
+    def finger12(pg, wo):
+        """Tippt mit einem Finger von 20 px Breite auf die Ränder jeder Fläche und nennt, was sonst auslöst. Die App selbst bekommt die Tipps nicht."""
+        if not pg.evaluate('!!window.proben12'): pg.evaluate(FINGER12); pg.cdp12 = pg.context.new_cdp_session(pg)
+        f = []; n = 0
+        for k in range(pg.evaluate("() => { document.querySelectorAll('.toast').forEach(t => t.remove()); return proben12(); }")):
+            raender = pg.evaluate('k => rand12(k)', k); n += len(raender) > 0
+            for seite12, x, y in raender:
+                pg.evaluate('() => { window.traf12 = null; }')
+                pg.cdp12.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y, 'radiusX': 10, 'radiusY': 10}]}); pg.cdp12.send('Input.dispatchTouchEvent', {'type': 'touchEnd', 'touchPoints': []}); a = pg.evaluate('k => antwort12(k)', k)
+                if a: f.append(f'{wo}: {pg.evaluate("k => wer12(Z12[k])", k)}, Rand {seite12}, löst {a} aus')
+        return n, f
+    for breite in [390, 320]:
+        pg = neu11(breite, 844, 'light'); f = []; n12 = 0
+        for wo, tun in STAT12: pg.evaluate(f'() => {{ zu10(); {tun}; }}'); n, g12 = finger12(pg, wo); n12 += n; f += g12
+        ok(n12 > 100 and not f and not pg.js, f'AK-1 bis AK-3: {n12} Tippflächen lösen auch mit echten Berührungen bis an den Rand aus, {breite} px' + (f': {len(f)} nicht, ' + ' | '.join((f + pg.js)[:4]) if f or pg.js else '')); pg.context.close()
+    # Gegenprobe: Zahl und „Leeren“ wie in 1.3.6, gleich groß, aber keine Knöpfe. Die Lage stimmt, erst der Finger zeigt den Fehler.
+    alt12 = seite.replace('<button data-act="clearhist">Leeren</button>', '<a data-act="clearhist">Leeren</a>').replace('.sec button{', '.sec a{cursor:pointer;').replace("""<button class="val ${v === null ? 'nil' : ''}" data-act="pad\"""", """<span class="val ${v === null ? 'nil' : ''}" data-act="pad\"""").replace("""'·' : v}</button>""", """'·' : v}</span>""").replace('.stp button::after,.mbtn::after', '.stp button::after,.stp .val::after,.mbtn::after').replace('.stp .val:active{transform:none}', '')  # schon eine Regel mit :active macht ein Element für Chrome tippbar
+    pg = neu11(390, 844, 'light', html=alt12); f = []; m = []
+    for wo in ['Startseite mit Spielen', 'Runde Klassik, Stiche', 'Runde Extrem', 'Fenster Runde bearbeiten']: pg.evaluate(f'() => {{ zu10(); {dict(STAT12)[wo]}; }}'); m += pg.evaluate('klein12()'); f.append(finger12(pg, wo)[1])
+    ok(not m and pg.locator('#layer span.val').count() > 0 and all(f) and 'clearhist' in f[0][0] and all('pad ' in g12[0] for g12 in f[1:]), f'AK-12: Sind Zahl und „Leeren“ keine Knöpfe, fällt es auf ({[len(x) for x in f]} Stellen, zum Beispiel {(f[1] or ["keine"])[0]})'); pg.context.close()
     # AK-4: Extrem. Alles zu sehen, die Karte bleibt niedrig, jeder Tipp trifft den richtigen Zähler, auch am Rand der gezeichneten Knöpfe
     for wo in ['live', 'edit']:
         pg = neu11(390, 844, 'light'); pg.evaluate("spiel12({ ed: 'extreme', n: 5, runden: 3, namen: 1, viel: 1 })"); r12 = 3 if wo == 'live' else 2
