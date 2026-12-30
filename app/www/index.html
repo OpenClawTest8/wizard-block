@@ -87,7 +87,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .hero .mini{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
 .lst .it{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
 .lst .it:last-child{border-bottom:0}
-.lst .it .t{font-weight:650;font-size:15.5px}
+.lst .it .t{font-weight:650;font-size:15.5px;overflow-wrap:anywhere}
 .lst .it .s{font-size:13px;color:var(--muted);margin-top:2px}
 .lst .it .r{margin-left:auto;text-align:right;font-weight:700}
 .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14.5px}
@@ -230,14 +230,18 @@ tfoot td{border-top:2px solid var(--ink);font-weight:800;font-size:17px;padding:
 .lg i{width:10px;height:10px;border-radius:50%}
 
 /* Ranking */
+.card.rkl{padding:4px 14px}
 .rk{display:flex;align-items:center;gap:12px;padding:11px 2px}
 .rk+.rk{border-top:1px solid var(--line)}
 .rk .pos{width:24px;font-weight:750;color:var(--muted);text-align:center}
-.rk .nm{flex:1;font-weight:650}
+.rk .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:650} /* langer Name bricht um, sonst schiebt er den Punktestand aus der Karte (WB-006) */
 .rk .nm small{display:block;font-weight:500;color:var(--muted);font-size:12.5px;margin-top:1px}
-.rk .sc{font-weight:800;font-size:19px}
+.rk .sc{font-weight:800;font-size:19px;min-width:52px;text-align:right}
 .delta{font-weight:750;font-size:15px;min-width:52px;text-align:right}
 .delta.p{color:var(--ok)} .delta.m{color:var(--bad)}
+/* Auf schmalen Handys rückt die Zeile zusammen, damit „Schwarzmagier“ neben den Punkten Platz hat */
+@media (max-width:399px){.rk{gap:8px}.delta{min-width:44px}}
+@media (max-width:359px){.card.rkl{padding:4px 10px}.rk .pos{width:20px}.delta{min-width:38px}.rk .sc{min-width:42px}}
 
 /* Nav */
 /* Fester Bereich in voller Breite, undurchsichtig: Inhalt endet an der Oberkante, nichts scheint durch (WB-002) */
@@ -251,6 +255,7 @@ tfoot td{border-top:2px solid var(--ink);font-weight:800;font-size:17px;padding:
 .ov{position:fixed;inset:0;background:var(--overlay);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .18s}
 .sh{background:var(--bg);width:100%;max-width:460px;border-radius:30px 30px 0 0;padding:10px 18px calc(var(--safe-b) + 20px);max-height:92vh;overflow:auto}
 .sh .grab{width:40px;height:5px;border-radius:9px;background:var(--grab);margin:0 auto 14px}
+.sh h3,.full h2,.full .btn{overflow-wrap:anywhere} /* auch 16 breite Buchstaben bleiben im Fenster */
 .sh h3{font-size:22px;font-weight:750;letter-spacing:-.4px;margin:2px 4px 4px}
 .sh p.s{color:var(--muted);margin:0 4px 16px;font-size:14.5px;line-height:1.4}
 .pad{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
@@ -474,6 +479,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
   .tag{height:auto;min-height:28px;padding:4px 11px;line-height:1.25;text-align:center}
   .ihint{flex-wrap:wrap}
   .ihint .btn{order:1;margin-left:auto}
+  .chip{padding:0 12px}
 }
 @keyframes bumpUp{0%{transform:translateY(35%) scale(.9);opacity:0;color:var(--acc-fg)}60%{color:var(--acc-fg)}}
 @keyframes bumpDown{0%{transform:translateY(-35%) scale(.9);opacity:0;color:var(--acc-fg)}60%{color:var(--acc-fg)}}
@@ -904,7 +910,7 @@ function homeHTML() {
     hs.forEach(hg => { const w = hg.players[ranking(hg)[0].i].name; wins[w] = (wins[w] || 0) + 1; });
     const top = Object.entries(wins).sort((a, b) => b[1] - a[1])[0];
     h += `<div class="hero"><div class="newcard"><span class="ico">${I.hat}</span><div><b>Neue Partie</b><small>Klassik, Jubiläum, Junior oder Extrem</small></div></div>
-      ${hs.length ? `<div class="kpis" style="margin:0 0 16px"><div><b>${hs.length}</b><small>Partien</small></div><div><b>${hs.reduce((a, hg) => a + hg.rounds.filter(x => x.done).length, 0)}</b><small>Runden</small></div><div><b style="font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px">${esc(top[0])}</b><small>Meiste Siege</small></div></div>` : ''}
+      ${hs.length ? `<div class="kpis" style="margin:0 0 16px"><div><b>${hs.length}</b><small>Partien</small></div><div><b>${hs.reduce((a, hg) => a + hg.rounds.filter(x => x.done).length, 0)}</b><small>Runden</small></div><div><b style="font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;max-width:calc(100vw - 210px)">${esc(top[0])}</b><small>Meiste Siege</small></div></div>` : ''}
       <button class="btn" data-act="newgame">Neues Spiel starten</button></div>`;
   }
   if (store.paused.length) {
@@ -1356,7 +1362,7 @@ function renderLayer() {
     const pb = posOf(before), pa = posOf(after);
     const chev = up => `<svg viewBox="0 0 10 10" fill="currentColor"><path d="${up ? 'M5 2l4 5H1z' : 'M5 8L1 3h8z'}"/></svg>`;
     h = sheet(`<h3>Runde ${r + 1} gewertet</h3><p class="s">${last ? 'Das war die letzte Runde.' : 'Weiter geht es mit Runde ' + (r + 2) + '.'}</p>
-      <div class="card" style="padding:4px 14px">${rk.map(x => {
+      <div class="card rkl">${rk.map(x => {
         const p = g.players[x.i], d = roundScore(g, r, x.i), rd = g.rounds[r];
         let info;
         if (g.edition === 'extreme') info = rd.ex.mage === x.i ? 'Schwarzmagier' : d === 0 ? 'Keine Strafe' : 'Strafpunkte';
@@ -1367,7 +1373,7 @@ function renderLayer() {
         const good = lowWins(g) ? d === 0 : d > 0;
         const mv = r > 0 && pb[x.i] !== pa[x.i] ? `<span class="mv ${pa[x.i] < pb[x.i] ? 'up' : 'dn'}">${chev(pa[x.i] < pb[x.i])}${Math.abs(pb[x.i] - pa[x.i])}</span>` : '';
         return `<div class="rk"><div class="pos">${x.pos}</div>${av(p, 'sm')}<div class="nm">${esc(p.name)}${mv}<small>${info}</small></div>
-          <div class="delta ${good ? 'p' : d === 0 ? '' : 'm'}" data-count="${d}" data-fmt="${lowWins(g) ? 'plus' : 'signed'}" data-delay="250">${lowWins(g) ? '+' + d : fmt(d)}</div><div class="sc" style="min-width:52px;text-align:right" data-count="${x.score}" data-from="${before[x.i]}" data-delay="450">${num(x.score)}</div></div>`;
+          <div class="delta ${good ? 'p' : d === 0 ? '' : 'm'}" data-count="${d}" data-fmt="${lowWins(g) ? 'plus' : 'signed'}" data-delay="250">${lowWins(g) ? '+' + d : fmt(d)}</div><div class="sc" data-count="${x.score}" data-from="${before[x.i]}" data-delay="450">${num(x.score)}</div></div>`;
       }).join('')}</div>
       <div style="margin-top:16px"><button class="btn" data-act="next">${last ? 'Zum Endstand' : 'Nächste Runde'}</button></div>`, true);
   } else if (s.type === 'menu') {
@@ -1771,7 +1777,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.7';
+const APP_VERSION = '1.3.8';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
