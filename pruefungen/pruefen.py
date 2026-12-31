@@ -1425,5 +1425,150 @@ with sync_playwright() as p:
         for x, y in tausch: alt13 = alt13.replace(x, y)
         for tun, stand13, n13 in laeufe(): fall13('', tun, stand13, n13, html=alt13); g13.append(letzte13)
         ok(da and all(g13), f'AK-13: {was}: fällt auf ({(g13[0] or ["nichts"])[0][:110]})')
+    # 14. Alle Spiele erreichbar, alle Sieger genannt (WB-007)
+    BAU14 = """() => {
+      const text = (e, s) => { const x = s ? e.querySelector(s) : e; return x ? x.textContent.replace(/\\s+/g, ' ').trim() : null; }; window.text14 = text;
+      // Beendetes oder laufendes Spiel, in dem genau die ersten „vorne“ Spieler gleichauf vorn liegen
+      window.gleichauf = (nr, namen, vorne, o = {}) => { const g = partie(nr, Object.assign({ namen }, o)); if (g.finished) g.finished = g.created + nr * 864e5;
+        g.rounds.forEach(r => { if (!r.done) return; if (o.edition === 'extreme') r.ex.c = r.ex.c.map((_, i) => i < vorne ? 0 : 2); else { r.bids = r.bids.map(() => 0); r.tricks = r.tricks.map((_, i) => i < vorne ? 0 : 1); } }); return g; };
+      window.reihe14 = n => Array.from({ length: n }, (_, k) => gleichauf(n - k, ['S' + (n - k), 'Bo', 'Cem'], 1)); // neueste zuerst, jedes mit eigenem Sieger
+      window.frei14 = e => { if (!e) return false; const r = e.getBoundingClientRect(), w = document.getElementById('adbar').getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= (w.height ? w.top : innerHeight); };
+      window.knoepfe14 = () => [...document.querySelectorAll('#app [data-act="alle"], #app [data-act="weniger"]')].map(e => text(e));
+      window.liste14 = () => [...document.querySelectorAll('#app [data-act="viewhist"]')].map(e => text(e, '.t').replace(/ gewinnt$/, ''));
+      window.hin14 = s => { document.querySelector(s).scrollIntoView({ block: 'center', behavior: 'instant' }); return [scrollY, document.querySelector(s).getBoundingClientRect().top]; };
+      window.lage14 = s => { const e = document.querySelector(s); return e ? [scrollY, e.getBoundingClientRect().top] : null; };
+      // Was seitlich nicht stimmt: Breite der Seite, Kacheln, Zeilen
+      window.breite14 = () => { const f = [], k = [...document.querySelectorAll('#app .hero .kpis > div')].map(e => e.getBoundingClientRect()), h = document.querySelector('#app .hero').getBoundingClientRect(), b = document.createRange();
+        if (document.documentElement.scrollWidth > innerWidth) f.push('Seite ist ' + document.documentElement.scrollWidth + ' px breit');
+        if (k.length && Math.max(...k.map(r => r.width)) - Math.min(...k.map(r => r.width)) > .5) f.push('Kacheln ungleich breit: ' + k.map(r => Math.round(r.width))); if (k.some(r => r.left < h.left || r.right > h.right - 10)) f.push('Kachel ragt heraus');
+        document.querySelectorAll('#app .hero .kpis b').forEach(e => { b.selectNodeContents(e); const r = b.getBoundingClientRect(), q = e.parentElement.getBoundingClientRect(), s = getComputedStyle(e), zu = r.width > e.getBoundingClientRect().width + .1;
+          if (zu && (/gleichauf|&/.test(e.textContent) || s.textOverflow !== 'ellipsis' || s.overflowX !== 'hidden')) f.push('Kachel schneidet „' + e.textContent + '“ ab'); if (!zu && (r.left < q.left || r.right > q.right)) f.push('Text ragt aus der Kachel'); });
+        document.querySelectorAll('#app [data-act="viewhist"]').forEach(e => { const t = e.querySelector('.t'), z = parseFloat(getComputedStyle(t).lineHeight) || 19, r = e.querySelector('.r').getBoundingClientRect(), q = e.getBoundingClientRect(); b.selectNodeContents(t); const voll = b.getBoundingClientRect().height;
+          const zeilen = Math.round(t.getBoundingClientRect().height / z); if (zeilen > 2) f.push(zeilen + ' Zeilen Namen'); if (voll > t.getBoundingClientRect().height + 3 && getComputedStyle(t).webkitLineClamp !== '2') f.push('abgeschnitten ohne …'); if (r.right > q.right || r.left < t.getBoundingClientRect().right) f.push('Punkte liegen falsch'); });
+        return [...new Set(f)]; };
+      // Text unten im Bogen: berührt keinen Balken und bleibt in der Zeichnung
+      window.bogen14 = () => { const t = [...document.querySelectorAll('#app .hero .gauge text')].pop(), k = t.getBBox(), f = [], m = t.getScreenCTM();
+        document.querySelectorAll('#app .hero .gauge .sg').forEach(e => { const zu = e.getScreenCTM().inverse().multiply(m); for (let x = 0; x <= 40; x++) for (const y of [177, 183, 188, 191.5]) { const p = new DOMPoint(k.x + k.width * x / 40, y).matrixTransform(zu); if (e.localName === 'path' ? e.isPointInStroke(p) : e.isPointInFill(p)) { f.push('Text liegt auf einem Balken'); return; } } });
+        if (k.x < 0 || k.x + k.width > 300) f.push('Text ragt aus der Zeichnung'); return [text(t), [...new Set(f)].join()]; };
+    }"""
+    def hier14(tun):  # Hilfen laden und auf die Startseite gehen, dann der Ablauf
+        def lauf(*alle):
+            for pg in alle: pg.evaluate(BAU14)
+            heim(alle[0]); yield from tun(*alle)
+        return lauf
+    def fall14(was, tun, stand, n=1, **o):  # stand darf die Hilfen aus BAU14 nutzen
+        fall13(was, hier14(tun), f'(({BAU14})(), {stand})', n, **o)
+    zeile14 = lambda k: '#app ' + akt('viewhist', k=k); alle14, weniger14 = '#app ' + akt('alle'), '#app ' + akt('weniger')
+    def namen14(n, bis=None): return [f'S{k}' for k in range(n, 0, -1)][:bis]
+    LANG14 = ['Maximiliane-Sofi', 'Bartholomäus-Jan', 'Friederike-Luise']; BREIT14 = ['W' * 16, 'M' * 16]
+
+    # AK-1 bis AK-3: 25 Zeilen, der Knopf nennt die echte Zahl, auf und wieder zu ohne Sprung
+    def auf_zu(n):
+        def tun(a):
+            yield soll13(a.evaluate('liste14()'), namen14(n, 25), 'zu'); yield soll13(a.evaluate('knoepfe14()'), [f'Alle {n} Spiele anzeigen'] if n > 25 else [], 'Knopf')
+            if n <= 25: return
+            vorher = a.evaluate('s => hin14(s)', alle14); letzte = a.evaluate('s => lage14(s)', zeile14(24)); tippe(a, alle14); yield soll13(a.evaluate('s => lage14(s)', zeile14(24)), letzte, 'die Ansicht springt nicht'); yield soll13(a.evaluate('scrollY'), vorher[0], 'Stelle')
+            yield soll13(a.evaluate('liste14()'), namen14(n), 'aufgeklappt'); yield soll13(a.evaluate('knoepfe14()'), ['Weniger anzeigen'], 'Knopf aufgeklappt'); yield soll13(a.evaluate("document.querySelector('#app').lastElementChild.dataset.act"), 'weniger', 'der Knopf steht am Ende')
+            a.evaluate('s => hin14(s)', weniger14); tippe(a, weniger14); yield soll13([a.evaluate('liste14()'), a.evaluate('knoepfe14()'), a.evaluate('s => frei14(document.querySelector(s))', alle14)], [namen14(n, 25), [f'Alle {n} Spiele anzeigen'], True], 'wieder zu, Knopf im Bild')
+            tippe(a, alle14); a.reload(); a.evaluate(BAU14); heim(a); yield soll13(len(a.evaluate('liste14()')), 25, 'nach dem Neustart zu'); yield soll13('alle' in sp13(a), False, 'nicht gespeichert')
+        return tun
+    for n in (0, 1, 25, 26, 60, 200): fall14(f'WB-007, AK-1 bis AK-3: {n} beendete Spiele', auf_zu(n), f'{{ history: reihe14({n}) }}')
+    fall14('WB-007, AK-1 bis AK-3: 60 Spiele bei 320 px, ohne Werbefläche, mit laufendem und unterbrochenem Spiel', auf_zu(60), "{ history: reihe14(60), premiumTest: true, game: partie(900, { laeuft: true }), " + EVA + " }", breite=320, hoehe=568, thema='light')
+
+    # AK-4 und AK-5: Jede Zeile öffnet ihr Spiel, zurück geht es an dieselbe Stelle
+    def hin_und_zurueck(offen, zeilen, n=60):
+        def tun(a):
+            if offen: tippe(a, alle14)
+            for nr, k in enumerate(zeilen):
+                stelle14 = a.evaluate('s => hin14(s)', zeile14(k)); tag = a.evaluate("s => text14(document.querySelector(s), '.s').split(' · ').pop()", zeile14(k)); punkte14 = a.evaluate("s => text14(document.querySelector(s), '.r')", zeile14(k)); tippe(a, zeile14(k))
+                e = a.evaluate('ende9()'); yield soll13([e['sieger'], str(e['punkte']), a.evaluate("text14(document, '#app .top .title').split(' · ').pop()"), sorted(x[1] for x in e['liste'])], [f'S{n - k}', punkte14, tag, sorted([f'S{n - k}', 'Bo', 'Cem'])], f'Zeile {k + 1} öffnet ihr Spiel')
+                yield soll13(a.evaluate('scrollY'), 0, 'das Spiel beginnt oben'); tippe(a, '#app .ibtn' + akt('leaveend') if nr % 2 else '#app .btn' + akt('leaveend'))
+                yield soll13([len(a.evaluate('liste14()')), a.evaluate('s => lage14(s)', zeile14(k)), a.evaluate('s => frei14(document.querySelector(s))', zeile14(k))], [n if offen else 25, stelle14, True], f'zurück an Zeile {k + 1}')
+        return tun
+    for br, ho, th, prem in ((390, 844, 'dark', 'false'), (320, 568, 'light', 'true')):
+        fall14(f'WB-007, AK-4 und AK-5: aufgeklappt, sechs Zeilen hin und zurück, {br} px', hin_und_zurueck(True, [0, 24, 25, 40, 58, 59]), f'{{ history: reihe14(60), premiumTest: {prem} }}', breite=br, hoehe=ho, thema=th)
+    fall14('WB-007, AK-5: zugeklappt bleibt zugeklappt', hin_und_zurueck(False, [0, 13, 24]), '{ history: reihe14(60) }')
+    def beendet(a):
+        tippe(a, alle14); a.evaluate('s => hin14(s)', zeile14(40)); tippe(a, zeile14(40)); tippe(a, akt('rematch')); a.evaluate('finishGame()'); tippe(a, '#app .btn' + akt('leaveend')); yield soll13([a.evaluate('scrollY'), a.evaluate('store.history.length')], [0, 61], 'die Startseite beginnt oben')
+    fall14('WB-007, AK-5: Nach einem gerade beendeten Spiel beginnt die Startseite oben, auch nach einer Revanche', beendet, '{ history: reihe14(60) }')
+    def verschoben(a, z):
+        tippe(a, alle14); a.evaluate('s => hin14(s)', zeile14(40)); tippe(a, zeile14(40)); z.evaluate('finishGame()'); warte13(a, 'store.history.length === 61'); tippe(a, '#app .btn' + akt('leaveend')); yield soll13([a.evaluate('liste14()[41]'), a.evaluate('s => frei14(document.querySelector(s))', zeile14(41))], ['S20', True], 'dieselbe Partie ist im Bild')
+        tippe(a, zeile14(41)); tippe(z, akt('leaveend')); tippe(z, akt('clearhist')); tippe(z, akt('doclear')); warte13(a, '!store.history.length'); tippe(a, '#app .btn' + akt('leaveend')); yield soll13([a.evaluate('ui.screen'), a.evaluate('liste14()'), a.evaluate('knoepfe14()')], ['home', [], []], 'auch wenn die Liste inzwischen leer ist')
+    fall14('WB-007, AK-5: Ein anderes Fenster ergänzt oder leert die Liste, während ein altes Spiel offen ist', verschoben, "{ history: reihe14(60), game: gleichauf(900, ['Neu', 'Bo', 'Cem'], 1, { laeuft: true }) }", 2)
+    def zuruecktaste(a):
+        a.add_init_script("window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', Plugins: { App: { addListener: (n, f) => { if (n === 'backButton') window.taste14 = f; }, exitApp: () => { window.aus14 = true; } } } };")
+        a.reload(); a.evaluate(BAU14); tippe(a, alle14); vorher = a.evaluate('s => hin14(s)', zeile14(45)); tippe(a, zeile14(45)); a.evaluate('taste14()'); yield soll13([a.evaluate('ui.screen'), len(a.evaluate('liste14()')), a.evaluate('s => lage14(s)', zeile14(45))], ['home', 60, vorher], 'wie das Haus oben')
+        a.evaluate('() => scrollTo(0, 0)'); tippe(a, akt('newgame')); a.evaluate('() => scrollTo(0, 200)'); a.evaluate('taste14()'); yield soll13([a.evaluate('ui.screen'), a.evaluate('scrollY'), a.evaluate('!!window.aus14')], ['home', 0, False], 'aus „Neues Spiel“ nach oben'); a.evaluate('taste14()'); yield soll13(a.evaluate('!!window.aus14'), True, 'auf der Startseite schließt sie die App')
+    fall14('WB-007, AK-5: Die Zurück-Taste der Hülle (nachgestellt) verhält sich wie das Haus', zuruecktaste, '{ history: reihe14(60) }')
+
+    # Randfälle der Liste
+    def leeren(a): tippe(a, alle14); a.evaluate('() => scrollTo(0, 0)'); tippe(a, akt('clearhist')); tippe(a, '#layer ' + akt('doclear')); yield soll13([a.evaluate('liste14()'), a.evaluate('knoepfe14()'), a.get_by_text('Abgeschlossene Spiele erscheinen hier.').count()], [[], [], 1], 'leer ohne Knopf')
+    fall14('WB-007: „Leeren“ bei aufgeklappter Liste', leeren, '{ history: reihe14(60) }')
+    def eingespielt14(a):
+        tippe(a, alle14); yield soll13(spiele_ein(a, 'sicherung({ history: reihe14(110).slice(0, 50) })'), '50 Spiele wiederhergestellt', 'Meldung'); yield soll13([a.evaluate('liste14()'), a.evaluate('knoepfe14()')], [namen14(110), ['Weniger anzeigen']], 'aufgeklappt'); a.evaluate('s => hin14(s)', weniger14); tippe(a, weniger14); yield soll13(a.evaluate('knoepfe14()'), ['Alle 110 Spiele anzeigen'], 'Zahl im Knopf')
+    fall14('WB-007: Sicherung einspielen bei aufgeklappter Liste', eingespielt14, '{ history: reihe14(60) }')
+
+    # AK-6 bis AK-10: Gleichstand in Zeile, Kachel und Bogen. {Namen: Spiele} -> Zeilen, Kachel, Text im Bogen
+    def g14(namen, vorne, nr=1, **o): return f"gleichauf({nr}, {json.dumps(namen)}, {vorne}, {json.dumps(o)})"
+    EBC, ZEHN = ['Eva', 'Bo', 'Cem'], NAMEN
+    STAENDE14 = [  # was, Verlauf, laufendes Spiel, Zeilen, Kachel (Liste: eine davon), Bogen
+        ('ein Sieger', [g14(EBC, 1)], '', ['Eva gewinnt'], 'Eva', None),
+        ('zwei Sieger', [g14(EBC, 2)], '', ['Eva & Bo gewinnen'], 'Eva & Bo', None),
+        ('ein geteilter und ein eigener Sieg', [g14(EBC, 2, 2), g14(['Bo', 'Eva', 'Cem'], 1)], '', ['Eva & Bo gewinnen', 'Bo gewinnt'], 'Bo', None),
+        ('je ein eigener Sieg', [g14(EBC, 1, 2), g14(['Bo', 'Eva', 'Cem'], 1)], '', ['Eva gewinnt', 'Bo gewinnt'], 'Eva & Bo', None),
+        ('drei Sieger', [g14(EBC, 3)], '', ['Eva & Bo & Cem gewinnen'], '3 gleichauf', None),
+        ('zehn Sieger', [g14(ZEHN, 10, runden=6)], '', [' & '.join(ZEHN) + ' gewinnen'], '10 gleichauf', None),
+        ('Extrem, wenig Punkte gewinnen', [g14(EBC, 2, edition='extreme')], '', ['Eva & Bo gewinnen'], 'Eva & Bo', None),
+        ('gleicher Name zweimal auf Platz 1', [g14(['Eva', 'Eva', 'Bo'], 2, 2), g14(['Bo', 'Cem', 'Eva'], 1)], '', ['Eva & Eva gewinnen', 'Bo gewinnt'], 'Eva & Bo', None),
+        ('Sonderzeichen', [g14(['<b>A</b>', 'B&amp;"', 'C'], 2)], '', ['<b>A</b> & B&amp;" gewinnen'], ['<b>A</b> & B&amp;"', '2 gleichauf'], None),
+        ('Namen wie Wörter der Sprache', [g14(['__proto__', '7', 'constructor'], 1, 2), g14(['7', 'Bo', 'Cem'], 1)], '', ['__proto__ gewinnt', '7 gewinnt'], ['__proto__ & 7', '2 gleichauf'], None),
+        ('ein langer Name', [g14(LANG14, 1)], '', [f'{LANG14[0]} gewinnt'], LANG14[0], None),
+        ('zwei lange Namen', [g14(LANG14, 2)], '', [f'{LANG14[0]} & {LANG14[1]} gewinnen'], '2 gleichauf', None),
+        ('zwei breite Namen', [g14(BREIT14 + ['C'], 2)], '', [f'{BREIT14[0]} & {BREIT14[1]} gewinnen'], '2 gleichauf', None),
+        ('zehn lange Namen', [g14([x + 'nnnnnn-Lottaaaa' for x in 'ABCDEFGHIJ'], 10, runden=6)], '', None, '10 gleichauf', None),
+        ('laufend, einer führt', [], g14(EBC, 1, laeuft=True), [], None, ['Eva führt']),
+        ('laufend, zwei gleichauf', [], g14(EBC, 2, laeuft=True), [], None, ['Eva & Bo gleichauf']),
+        ('laufend, drei gleichauf', [], g14(EBC, 3, laeuft=True), [], None, ['3 gleichauf']),
+        ('laufend, zehn gleichauf', [], g14(ZEHN, 10, laeuft=True), [], None, ['10 gleichauf']),
+        ('laufend, zwei lange Namen', [], g14(LANG14, 2, laeuft=True), [], None, ['2 gleichauf']),
+        ('laufend, ein langer Name', [], g14(LANG14, 1, laeuft=True), [], None, 'Maximilian'),
+        ('laufend, ein breiter Name', [], g14(BREIT14 + ['C'], 1, laeuft=True), [], None, 'WWW'),
+        ('laufend, Extrem', [], g14(EBC, 2, laeuft=True, edition='extreme'), [], None, ['Eva & Bo gleichauf']),
+        ('laufend, fünf Runden', [], g14(LANG14, 1, laeuft=True, mode='maximus'), [], None, 'Maximilian'),
+        ('laufend, acht Runden und mehr', [], g14(['Anna-Lena', 'Bo', 'C'] + ['X', 'Y', 'Z'], 2, laeuft=True), [], None, ['Anna-Lena & Bo gleichauf', '2 gleichauf']),
+        ('laufend, ohne Wertung', [], "(g => { g.rounds = [newRound(g, 0)]; g.current = 0; return g; })(partie(5, { laeuft: true }))", [], None, ['Noch keine Wertung'])]
+    def stand14(verlauf, laeuft): return f'{{ history: [{", ".join(verlauf)}], game: {laeuft or "null"} }}'
+    def zeigt(zeilen, kachel, bogen):
+        def tun(a):
+            ist = a.evaluate("[...document.querySelectorAll('#app [data-act=\"viewhist\"] .t')].map(e => text14(e))")
+            if zeilen is not None: yield soll13(ist, zeilen, 'Zeilen')
+            if kachel:
+                k = a.evaluate("text14(document, '#app .hero .kpis > div:last-child b')"); yield soll13(k in kachel if isinstance(kachel, list) else k == kachel, True, f'Kachel zeigt „{k}“')
+            if bogen:
+                t, f = a.evaluate('bogen14()'); yield f; yield soll13(t in bogen if isinstance(bogen, list) else t.startswith(bogen) and t.endswith(' führt'), True, f'Bogen zeigt „{t}“')
+            yield ', '.join(a.evaluate('breite14()'))
+            if zeilen and len(zeilen) and ' & ' in zeilen[0]: tippe(a, zeile14(0)); yield soll13(a.evaluate('ende9().sieger') + ' gewinnen', zeilen[0], 'wie die Siegerseite')
+        return tun
+    for br, th in ((390, 'dark'), (320, 'light')):
+        for was, verlauf, laeuft, zeilen, kachel, bogen in STAENDE14:
+            if br == 320 and kachel == 'Eva & Bo': kachel = ['Eva & Bo', '2 gleichauf']
+            fall14(f'WB-007, AK-6 bis AK-10: {was}, {br} px', zeigt(zeilen, kachel, bogen), stand14(verlauf, laeuft), breite=br, thema=th)
+    def drehen(a):
+        yield soll13(a.evaluate("text14(document, '#app .hero .kpis > div:last-child b')"), '2 gleichauf', 'schmal'); a.set_viewport_size({'width': 844, 'height': 390}); a.wait_for_timeout(150); yield soll13(a.evaluate("text14(document, '#app .hero .kpis > div:last-child b')"), 'Annika & Bert', 'quer'); yield ', '.join(a.evaluate('breite14()'))
+        a.set_viewport_size({'width': 320, 'height': 844}); a.wait_for_timeout(150); yield soll13(a.evaluate("text14(document, '#app .hero .kpis > div:last-child b')"), '2 gleichauf', 'wieder schmal')
+    fall14('WB-007, AK-8: Beim Drehen erscheint die passende Fassung', drehen, stand14([g14(['Annika', 'Bert', 'C'], 2)], ''), breite=320)
+
+    # Beide Knöpfe: Tippfläche und Kontrast wie überall (WB-006)
+    for th in ('dark', 'light'):
+        for br in (390, 320):
+            def gross(a):
+                a.evaluate(BAU12); yield '' if lesbar12(a, 'Alle anzeigen') else 'Knopf zum Aufklappen'; tippe(a, alle14); yield '' if lesbar12(a, 'Weniger anzeigen') else 'Knopf zum Zuklappen'; yield ', '.join(a.evaluate('breite14()'))
+            fall14(f'WB-007: Knöpfe sind groß und lesbar genug, {br} px, {th}', gross, '{ history: reihe14(27) }', breite=br, thema=th)
+
+    # AK-12: Gegenproben. Fest 25 Zeilen und nur der erste Sieger fallen auf.
+    ALT14 = [('Liste zeigt fest 25', ('ui.alle ? anz : HIST_KURZ', 'HIST_KURZ'), auf_zu(60), '{ history: reihe14(60) }'), ('Zeile nennt nur den ersten Sieger', ('esc(namen(erste))} ${', 'esc(erste[0].name)} ${'), zeigt(['Eva & Bo gewinnen'], None, None), stand14([g14(EBC, 2)], '')),
+        ('Kachel zählt nur den ersten Sieger', ('new Set(vorn(hg)', 'new Set(vorn(hg).slice(0, 1)'), zeigt(None, 'Bo', None), stand14([g14(EBC, 2, 2), g14(['Bo', 'Eva', 'Cem'], 1)], '')), ('Bogen nennt nur den ersten', ('fuehrung(vorn(g))', 'fuehrung(vorn(g).slice(0, 1))'), zeigt([], None, ['Eva & Bo gleichauf']), stand14([], g14(EBC, 2, laeuft=True))),
+        ('Zurück landet immer oben', ('window.scrollTo(0, z ? z.y : 0);\n  if (!z) return;', 'window.scrollTo(0, 0); return;'), hin_und_zurueck(True, [40]), '{ history: reihe14(60) }')]
+    for was, (x, y), tun, stand in ALT14: fall14('', tun, stand, html=seite.replace(x, y)); ok(seite.count(x) == 1 and bool(letzte13), f'WB-007, AK-12: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
