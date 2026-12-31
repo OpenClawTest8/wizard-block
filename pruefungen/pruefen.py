@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert drei bis vier Minuten."""
-import functools, http.server, os, re, shutil, sys, threading
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert vier bis fünf Minuten."""
+import functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
@@ -185,7 +185,7 @@ with sync_playwright() as p:
     pg = neu7("{ history: viele(0, 2), game: partie(5, { laeuft: true }), paused: viele(6, 8, { laeuft: true }), lastNames: ['Anna'] }"); vorher = pg.evaluate("localStorage.getItem('wizard-block-v1')")
     for was, d in [('nur beschädigte', "sicherung({ history: kaputt(), paused: kaputtLaeuft(), game: {}, lastNames: 5 })"), ('Verlauf ist keine Liste', "sicherung({ history: { a: 1 }, paused: 'x' })"), ('Diagnosecode beschädigt', "encodeGame({ id: 'k' })")]:
         m = spiele_ein(pg, d); ok('ichts übernommen' in m, f'AK-6: {was}: Meldung sagt, dass nichts übernommen wurde („{m}“)'); ok(pg.evaluate("localStorage.getItem('wizard-block-v1')") == vorher, f'AK-6: {was}: alles unverändert')
-    for was, d, soll in [('keine Sicherung', "'{\"a\":1}'", 'Keine Wizard-Block-Sicherung'), ('leere Datei', "''", 'Datei konnte nicht gelesen werden'), ('null', "'null'", 'Keine Wizard-Block-Sicherung')]:
+    for was, d, soll in [('keine Sicherung', "'{\"a\":1}'", 'Keine Stichblock-Sicherung'), ('leere Datei', "''", 'Datei konnte nicht gelesen werden'), ('null', "'null'", 'Keine Stichblock-Sicherung')]:
         gleich(spiele_ein(pg, d), soll, f'{was}: Meldung wie bisher'); ok(pg.evaluate("localStorage.getItem('wizard-block-v1')") == vorher, f'{was}: alles unverändert')
     ok(not pg.js, 'AK-6: keine Fehler' + ': '.join([''] + pg.js[:2]))
     gleich(spiele_ein(pg, "'Feedback\\n\\nDiagnosecode:\\n' + encodeGame(partie(70, { laeuft: true, namen: ['Jörg', 'Ben', 'Zoë'] }))"), '1 Spiel wiederhergestellt', 'Diagnosecode lässt sich einspielen'); gleich(zahl(pg), [2, 3, 'p5'], 'und das laufende Spiel bleibt'); pg.context.close()
@@ -309,27 +309,27 @@ with sync_playwright() as p:
     # Ausgaben werden über ihre Kennung gewählt (data-v, data-k), nicht über den sichtbaren Namen.
     ARTEN = {'Klassik': ('classic', 'standard', 'open', ''), 'Verdeckter Tipp': ('classic', 'standard', 'hidden', ''), 'Geheime Vorhersage': ('classic', 'standard', 'secret', ''),
              'Einfarbig': ('classic', 'einfarbig', 'open', ''), 'Maximus': ('classic', 'maximus', 'open', ''), 'Jubiläum': ('jubi', '', 'open', ''), 'Junior': ('junior', '', '', ''),
-             'Extreme': ('extreme', '', '', ''), 'Extreme, Grundwert 5': ('extreme', '', '', 'extremeBase5'), 'Extreme, langes Spiel': ('extreme', '', '', 'extremeLong')}
+             'Extrem': ('extreme', '', '', ''), 'Extrem, Grundwert 5': ('extreme', '', '', 'extremeBase5'), 'Extrem, langes Spiel': ('extreme', '', '', 'extremeLong')}
     SECHZIG = {3: 20, 4: 15, 5: 12, 6: 10, 7: 8, 8: 7, 9: 6, 10: 6}
     RUNDEN = {'Klassik': SECHZIG, 'Jubiläum': SECHZIG, 'Verdeckter Tipp': SECHZIG, 'Geheime Vorhersage': SECHZIG, 'Einfarbig': {3: 12, 4: 12}, 'Maximus': {n: 5 for n in range(3, 11)},
-              'Junior': {3: 8, 4: 8, 5: 7, 6: 6}, 'Extreme': {3: 6, 4: 4, 5: 5}, 'Extreme, Grundwert 5': {3: 6}, 'Extreme, langes Spiel': {4: 8, 5: 10}}
+              'Junior': {3: 8, 4: 8, 5: 7, 6: 6}, 'Extrem': {3: 6, 4: 4, 5: 5}, 'Extrem, Grundwert 5': {3: 6}, 'Extrem, langes Spiel': {4: 8, 5: 10}}
     def karten(art, n, r):
         """Karten in Runde r, gezählt ab 1"""
-        if art.startswith('Extreme'): return None
+        if art.startswith('Extrem'): return None
         return {3: 20, 4: 15, 5: 12, 6: 10, 7: 8, 8: 7, 9: 6, 10: 6}[n] if art == 'Maximus' else r + 3 if art == 'Einfarbig' else r
     # Tabelle „Wertung“ der Spezifikation. Klassik, Junior: Ansage, Stiche. Jubiläum: Ansage, Wolke, Stiche. Siegel: farbig, schwarz, weiß. Schwarzmagier: schwarze Siegel der anderen
     WERTUNG = {('Klassik', 0, 0): 20, ('Klassik', 3, 3): 50, ('Klassik', 3, 1): -20, ('Klassik', 1, 4): -30,
                ('Jubiläum', 2, 1, 3): 50, ('Jubiläum', 2, -1, 1): 30, ('Jubiläum', 2, -1, 2): -10, ('Jubiläum', 2, 1, 1): -20,
                ('Junior', 0, 0): 1, ('Junior', 1, 1): 1, ('Junior', 3, 3): 3, ('Junior', 3, 2): 0,
-               ('Extreme', 2, 1, 1): 11, ('Extreme', 0, 0, 0): 0, ('Extreme', 'Schwarzmagier', 0): 4, ('Extreme', 'Schwarzmagier', 3): 1, ('Extreme', 'Schwarzmagier', 5): 0,
-               ('Extreme, Grundwert 5', 'Schwarzmagier', 0): 5, ('Extreme, Grundwert 5', 'Schwarzmagier', 3): 2, ('Extreme, Grundwert 5', 'Schwarzmagier', 6): 0,
-               ('Extreme, langes Spiel', 'Schwarzmagier', 0, 'erste Hälfte'): 4, ('Extreme, langes Spiel', 'Schwarzmagier', 0, 'zweite Hälfte'): 5}
+               ('Extrem', 2, 1, 1): 11, ('Extrem', 0, 0, 0): 0, ('Extrem', 'Schwarzmagier', 0): 4, ('Extrem', 'Schwarzmagier', 3): 1, ('Extrem', 'Schwarzmagier', 5): 0,
+               ('Extrem, Grundwert 5', 'Schwarzmagier', 0): 5, ('Extrem, Grundwert 5', 'Schwarzmagier', 3): 2, ('Extrem, Grundwert 5', 'Schwarzmagier', 6): 0,
+               ('Extrem, langes Spiel', 'Schwarzmagier', 0, 'erste Hälfte'): 4, ('Extrem, langes Spiel', 'Schwarzmagier', 0, 'zweite Hälfte'): 5}
     gesehen = {}  # Zeile der Tabelle -> (Punkte auf dem Bildschirm, Partie und Runde)
     def zeile(art, n, r, d, i):
         """Eingabe eines Spielers als Zeile der Tabelle „Wertung“"""
         if 'magier' in d:
-            if d['magier'] != i: return ('Extreme', d['c'][i], d['b'][i], d['w'][i])
-            z = (art, 'Schwarzmagier', sum(d['b'])); return z + (('erste' if r <= RUNDEN[art][n] / 2 else 'zweite') + ' Hälfte',) if art == 'Extreme, langes Spiel' else z
+            if d['magier'] != i: return ('Extrem', d['c'][i], d['b'][i], d['w'][i])
+            z = (art, 'Schwarzmagier', sum(d['b'])); return z + (('erste' if r <= RUNDEN[art][n] / 2 else 'zweite') + ' Hälfte',) if art == 'Extrem, langes Spiel' else z
         if art == 'Junior': return (art, d['a'][i], d['t'][i])
         if d['wolke'] and d['wolke'][0] == i: return ('Jubiläum', d['a'][i], d['wolke'][1], d['t'][i])
         return ('Klassik', d['a'][i], d['t'][i])
@@ -337,7 +337,7 @@ with sync_playwright() as p:
         """Eigene Rechnung nach den Regeln, unabhängig von roundScore der App"""
         if 'magier' in d:
             if d['magier'] != i: return 2 * d['c'][i] + 3 * d['b'][i] + 4 * d['w'][i]
-            fuenf = art == 'Extreme, Grundwert 5' or (art == 'Extreme, langes Spiel' and r > RUNDEN[art][n] / 2)
+            fuenf = art == 'Extrem, Grundwert 5' or (art == 'Extrem, langes Spiel' and r > RUNDEN[art][n] / 2)
             return max(0, (5 if fuenf else 4) - sum(d['b']))
         a, t = d['a'][i], d['t'][i]
         if art == 'Junior': return 0 if a != t else 1 if t == 0 else t
@@ -349,7 +349,7 @@ with sync_playwright() as p:
         def bis(s, n): s.x = (s.x * 1103515245 + 12345) % 2 ** 31; return (s.x >> 12) % (n + 1)
     def wuerfle(z, art, n, r, geber, pm):
         """Eine gültige Runde: Ansagen, Stiche, Bombe, Wolke oder Siegel"""
-        if art.startswith('Extreme'):
+        if art.startswith('Extrem'):
             d = {'magier': z.bis(n) - 1, 'c': [z.bis(3) for _ in range(n)], 'b': [0] * n, 'w': [z.bis(2) for _ in range(n)]}
             for _ in range(z.bis(6)): d['b'][z.bis(n - 1)] += 1
             if d['magier'] >= 0: d['c'][d['magier']] = d['b'][d['magier']] = d['w'][d['magier']] = 0
@@ -438,7 +438,7 @@ with sync_playwright() as p:
         """Eine Partie auf dem Bildschirm und daneben die eigene Rechnung. Abweichungen sammelt f, immer mit Runde."""
         def __init__(s, pg, art, n, pm=False, erster=0, saat=1, fest=None):
             s.pg, s.art, s.n, s.pm, s.erster, s.z, s.fest = pg, art, n, pm, erster, Zufall(saat), fest or {}
-            s.namen = NAMEN[:n]; s.extreme = art.startswith('Extreme'); s.anzahl = RUNDEN[art][n]; s.d, s.r, s.f, s.jetzt = [], 1, [], None; s.titel = f'{art} mit {n} Spielern'
+            s.namen = NAMEN[:n]; s.extreme = art.startswith('Extrem'); s.anzahl = RUNDEN[art][n]; s.d, s.r, s.f, s.jetzt = [], 1, [], None; s.titel = f'{art} mit {n} Spielern'
         def gleich(s, ist, soll, was):
             if ist != soll: s.f.append(f'Runde {s.r}: {was} (ist {ist}, erwartet {soll})')
         def geber(s, r): return (s.erster + r - 1) % s.n
@@ -572,9 +572,9 @@ with sync_playwright() as p:
     def extreme_korrektur(s):
         s.spiele(4); s.halb(); s.korrigiere(1, ex(2, [1, 0, 0], [0, 1, 0], [0, 2, 0]), 'menü', speichern=False)
         s.korrigiere(3, ex(1, [4, 0, 0], [1, 0, 1], [0, 0, 3]), 'menü'); s.korrigiere(1, ex(-1, [0, 1, 2], [0, 0, 2], [1, 0, 0]), 'block'); s.runde(weiter=True)
-    zu(ganz('AK-4', 'Extreme', 3, saat=12, fest={1: ex(0, [0, 2, 0], [0, 0, 0], [0, 1, 0]), 2: ex(1, [2, 0, 0], [1, 0, 2], [1, 0, 0]), 3: ex(2, [0, 1, 0], [2, 3, 0], [0, 0, 0])}))
-    zu(ganz('AK-4 und AK-5', 'Extreme, Grundwert 5', 3, 'light', saat=14, zwischen=extreme_korrektur, fest={1: ex(0, [0, 2, 0], [0, 0, 0], [0, 1, 0]), 2: ex(1, [1, 0, 0], [1, 0, 2], [0, 0, 0]), 3: ex(2, [0, 1, 0], [2, 4, 0], [0, 0, 0])}))
-    zu(ganz('AK-4', 'Extreme, langes Spiel', 5, saat=15, fest={5: ex(3, [1, 0, 0, 0, 2], [0] * 5, [0, 1, 0, 0, 0]), 6: ex(0, [0, 0, 1, 0, 0], [0] * 5, [0, 0, 1, 0, 0])}))
+    zu(ganz('AK-4', 'Extrem', 3, saat=12, fest={1: ex(0, [0, 2, 0], [0, 0, 0], [0, 1, 0]), 2: ex(1, [2, 0, 0], [1, 0, 2], [1, 0, 0]), 3: ex(2, [0, 1, 0], [2, 3, 0], [0, 0, 0])}))
+    zu(ganz('AK-4 und AK-5', 'Extrem, Grundwert 5', 3, 'light', saat=14, zwischen=extreme_korrektur, fest={1: ex(0, [0, 2, 0], [0, 0, 0], [0, 1, 0]), 2: ex(1, [1, 0, 0], [1, 0, 2], [0, 0, 0]), 3: ex(2, [0, 1, 0], [2, 4, 0], [0, 0, 0])}))
+    zu(ganz('AK-4', 'Extrem, langes Spiel', 5, saat=15, fest={5: ex(3, [1, 0, 0, 0, 2], [0] * 5, [0, 1, 0, 0, 0]), 6: ex(0, [0, 0, 1, 0, 0], [0] * 5, [0, 0, 1, 0, 0])}))
     for z9, soll in WERTUNG.items():
         ist, wo = gesehen.get(z9, (None, 'in keiner Partie vorgekommen')); ok(ist == soll, f'Wertung {", ".join(map(str, z9))} ergibt {soll} ({wo})' + ('' if ist == soll else f' (ist {ist})'))
 
@@ -613,7 +613,7 @@ with sync_playwright() as p:
     v.versuch(vorzeitig, 'Vorzeitig beendet, die halbe Runde zählt nicht')
 
     # AK-7: über die Einstellungen sichern und auf einem leeren Gerät einspielen: drei beendete Partien, eine unterbrochene, eine laufende
-    e, m = Partie(pg, 'Extreme', 4, saat=23), Partie(pg, 'Maximus', 3, saat=24); neu = geraet9('light')
+    e, m = Partie(pg, 'Extrem', 4, saat=23), Partie(pg, 'Maximus', 3, saat=24); neu = geraet9('light')
     for s in (e, m): s.versuch(halb_a, 'AK-7: halbe Runde vor dem Sichern')
     alt = pg.evaluate('({ ...start9(), spiele: store.history })')
     def einspielen(s):
@@ -658,7 +658,189 @@ with sync_playwright() as p:
         tippe(s.pg, akt('bomb', ctx='live')); gesperrt(s, 'score', '1 Stich zu viel'); stelle(s.pg, 'live', 0, 'tricks', 0); gesperrt(s, 'score', 'Noch 1 Stich zu verteilen'); s.runde(weiter=True)
     rand('Jubiläum', 3, 'Bombe in Runde 1 ohne Stich, Wolke sperrt das Werten', bombe_wolke, fest={1: tr([0, 1, 0], [0, 0, 0], True), 2: tr([1, 0, 0], [1, 0, 0], True, (0, -1))})
     def siegel(s): s.kopf(); stelle(s.pg, 'live', 0, 'b', 4); stelle(s.pg, 'live', 1, 'b', 3); gesperrt(s, 'score', 'Höchstens 6 schwarze Siegel'); s.runde()
-    rand('Extreme', 5, 'Mehr als 6 schwarze Siegel sperren das Werten', siegel, fest={1: ex(4, [0] * 5, [3, 3, 0, 0, 0], [0] * 5)})
+    rand('Extrem', 5, 'Mehr als 6 schwarze Siegel sperren das Werten', siegel, fest={1: ex(4, [0] * 5, [3, 3, 0, 0, 0], [0] * 5)})
     pg.context.close()
+    # 10. Eigene Wörter statt fremder Marken (WB-005)
+    # Rundgang durch alle Ansichten und Fenster. Jede Station nennt Texte, die dort stehen müssen, sonst stünde der Rundgang unbemerkt woanders.
+    FREMD = re.compile(r'wizard|block der wahrheit|schwarze auge|extreme|amigo|catan', re.I)
+    ZEILE = 'Punkteblock für Wizard'
+    HINWEIS = 'Inoffizielle Fan-App. Wizard ist eine Marke ihres jeweiligen Inhabers. Stichblock steht in keiner Verbindung zu AMIGO oder anderen Spieleverlagen.'
+    BAU10 = """() => {
+      // Alles Sichtbare und Vorgelesene: Texte, dazu Beschriftungen, Platzhalter und Eingaben. Kennungen in data-… gehören nicht dazu.
+      window.text10 = () => { const t = [document.title], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (w.nextNode()) if (!w.currentNode.parentElement.closest('script, style')) t.push(w.currentNode.data);
+        document.querySelectorAll('body *').forEach(e => { ['aria-label', 'title', 'alt', 'placeholder'].forEach(a => e.hasAttribute(a) && t.push(e.getAttribute(a))); if (e.value) t.push(e.value); });
+        return t.map(x => x.replace(/\\s+/g, ' ').trim()).filter(Boolean); };
+      window.zu10 = () => { ui.sheet = null; ui.shown = null; document.querySelector('#layer').innerHTML = ''; document.querySelectorAll('.toast').forEach(t => t.remove()); };
+      window.fenster10 = s => { zu10(); ui.sheet = s; renderLayer(); };
+      window.seite10 = (s, o = {}) => { zu10(); ui.view = null; ui.screen = s; Object.assign(ui, o); render(); };
+      window.spiel10 = (o, phase) => { const g = partie(600, Object.assign({ laeuft: true, runden: 1 }, o)); Object.assign(g, { bidMode: o.bid || 'open', hellsehen: !!o.hell, plusMinus: !!o.pm });
+        if (o.hell) { g.rounds = [newRound(g, 0)]; g.current = 0; } g.rounds[g.current].phase = phase || 'bid'; store.game = g; seite10('game', { tab: 'round', statTab: 'rank' }); };
+    }"""
+    def neu10(stand=None, thema='dark', breite=390):
+        pg = neu7(stand or '{}', thema); pg.set_viewport_size({'width': breite, 'height': 844}); pg.emulate_media(reduced_motion='reduce'); pg.evaluate(BAU10); return pg
+    stationen = [0]
+    def schau(pg, wo, muss=(), erlaubt=(), tun=None):
+        """Eine Station: erst hingehen, dann muss jeder genannte Text dastehen und kein fremder Name außer den erlaubten"""
+        if tun: pg.evaluate(tun)
+        t = pg.evaluate('text10()'); ganz10 = ' '.join(t); stationen[0] += 1; rest = list(erlaubt); f = [f'„{m}“ fehlt' for m in muss if m not in ganz10]
+        for x in t:
+            if x in rest: rest.remove(x)  # jeder erlaubte Text zählt genau einmal
+            elif FREMD.search(x): f.append(f'fremder Name in „{x[:80]}“')
+        f += [f'„{x[:40]}“ fehlt' for x in rest] + [f'Fehler in der App: {x}' for x in pg.js[:1]]
+        if f: ok(False, f'WB-005, {wo}: ' + ' | '.join(f[:4]))
+        return not f
+    def reihe(was, gut): ok(all(gut), f'{was}: {len(gut)} Ansichten' + ('' if all(gut) else f', {gut.count(False)} davon mit Fehler'))
+    PARTIEN = [('Klassik', "{}"), ('Klassik · Einfarbig', "{ mode: 'einfarbig' }"), ('Klassik · Maximus', "{ mode: 'maximus' }"), ('Jubiläum', "{ edition: 'jubi' }"), ('Junior', "{ edition: 'junior' }"), ('Extrem', "{ edition: 'extreme' }")]
+    ALLE = "PARTIEN.map((o, i) => partie(700 + i, o))"
+    mit = lambda js: js.replace('PARTIEN', '[' + ', '.join(o for _, o in PARTIEN) + ']')
+
+    # AK-1: Startseite in allen Zuständen, die Knöpfe sitzen wie in Version 1.3.3
+    for thema in ['dark', 'light']:
+        gut = []
+        for wo, stand in [('leer', None), ('mit beendeten Spielen', mit(f'{{ history: {ALLE} }}')), ('mit laufendem Spiel', '{ game: partie(1, { laeuft: true }) }'), ('mit Premium', '{ premiumTest: true, game: partie(1, { laeuft: true }) }'),
+                          ('mit unterbrochenem Spiel', mit("{ paused: PARTIEN.map((o, i) => partie(720 + i, { ...o, laeuft: true })) }"))]:
+            pg = neu10(stand, thema); heim(pg); gut.append(schau(pg, f'Startseite {wo}, {thema}', ['Stichblock', 'Letzte Spiele'], [ZEILE]))
+            gleich([pg.locator('#app .h1 + .lead').inner_text(), pg.locator('#app .top').inner_text().strip(), pg.locator('#app .title').count()], [ZEILE, '', 0], f'AK-1: „{ZEILE}“ steht unter „Stichblock“, die Kopfzeile hat keinen Titel und keine leere Überschrift, {wo}, {thema}')
+            gleich(pg.evaluate("['settings', 'rules'].map(a => { const r = document.querySelector(`#app .top [data-act=${a}]`).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })"), [[18, 14, 44, 44], [328, 14, 44, 44]], f'AK-1: Einstellungen und Regeln sitzen an derselben Stelle, {wo}, {thema}')
+            if stand is None: ok('Klassik, Jubiläum, Junior oder Extrem' in pg.evaluate('text10()'), f'Karte „Neue Partie“ nennt die neuen Namen, {thema}')
+            bild7(pg, f'wb005_{thema}_start_{wo.replace(" ", "_")}'); pg.context.close()
+        reihe(f'AK-5: Startseite ohne fremde Namen, {thema}', gut)
+    pg = neu10('{ game: partie(1, { laeuft: true }) }'); gut = []
+    for wo, js in [('Android', "window.canHintInstall = () => true"), ('iPhone', "Object.defineProperty(navigator, 'userAgent', { value: 'iPhone', configurable: true })"), ('mit Knopf', "installPrompt = { prompt() {}, userChoice: Promise.resolve({}) }")]:
+        pg.evaluate('() => { ' + js + "; seite10('home'); }"); gut.append(schau(pg, f'Startseite, Hinweis zum Installieren, {wo}', ['Als App installieren'], [ZEILE]))
+    reihe('AK-5: Hinweis zum Installieren', gut); pg.context.close()
+
+    # AK-2: Einrichten, Namen und Untertitel in ganzer Länge
+    KARTEN = [['Klassik', 'Grundspiel mit 60 Karten, auch Deluxe'], ['Jubiläum', '20, 25 und 30 Jahre mit Sonderkarten'], ['Junior', 'Ab 8 Jahren, ein Punkt je Stich'], ['Extrem', 'Siegel, Schwarzmagier und Strafpunkte']]
+    for breite in [390, 320]:
+        for thema in ['dark', 'light']:
+            pg = neu10(None, thema, breite); tipp(pg, 'newgame'); was = f'{breite} px, {thema}'
+            gleich(pg.evaluate("[...document.querySelectorAll('.ed')].map(e => [e.querySelector('.n').textContent, e.querySelector('.d').textContent])"), KARTEN, f'AK-2: Ausgaben und Untertitel, {was}')
+            f = pg.evaluate("""() => { const f = [], b = document.createRange();
+              document.querySelectorAll('.ed .n, .ed .d').forEach(e => { b.selectNodeContents(e); const k = e.closest('.ed').getBoundingClientRect(), s = getComputedStyle(e);
+                for (const r of b.getClientRects()) { if (r.left < k.left + 8 || r.right > k.right - 8 || r.top < k.top || r.bottom > k.bottom - 8) f.push(e.textContent + ' ragt heraus');
+                  const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); if (!t || !e.contains(t)) f.push(e.textContent + ' ist verdeckt'); }
+                if (e.scrollWidth > e.clientWidth || s.textOverflow === 'ellipsis') f.push(e.textContent + ' ist abgeschnitten'); });
+              if (document.documentElement.scrollWidth > innerWidth) f.push('Seite zu breit'); return f; }""")
+            ok(not f, f'AK-2: jeder Name und Untertitel ganz lesbar, {was}' + (': ' + ', '.join(f[:3]) if f else '')); bild7(pg, f'wb005_{thema}_einrichten_{breite}'); pg.context.close()
+    pg = neu10(); gut = []
+    for ed in ['classic', 'jubi', 'junior', 'extreme']:
+        for n in [2, 3, 5, 7, 10, 11]:
+            for mode in ['standard', 'einfarbig', 'maximus'] if ed == 'classic' else ['standard']:
+                for bid in ['open', 'hidden', 'secret'] if ed in ('classic', 'jubi') else ['open']:
+                    muss = ['Spielversion', 'Klassik', 'Junior', 'Extrem']
+                    if n in (7, 10) and ed in ('classic', 'jubi'): muss.append(f'Das Spiel ist eigentlich für 3 bis 6 Spieler gedacht. Gespielt wird, bis alle 60 Karten verteilt sind: {60 // n} Runden.')
+                    if ed == 'classic': muss += ['Spielmodus', 'Einfarbig', 'Maximus']
+                    if n == 11: muss.append({'classic': 'Klassik', 'jubi': 'Jubiläum', 'junior': 'Junior', 'extreme': 'Extrem'}[ed] + ' geht mit höchstens')
+                    pg.evaluate("([ed, n, mode, bid]) => { store.setup = { ...defaultSetup(), edition: ed, mode, bidMode: bid, players: Array.from({ length: n }, (_, i) => ({ name: '', color: COLORS[i % 10] })) }; seite10('setup'); }", [ed, n, mode, bid])
+                    gut.append(schau(pg, f'Einrichten {ed}, {mode}, {bid}, {n} Spieler', muss))
+    reihe('AK-4 und AK-5: Einrichten in jeder Ausgabe und Variante', gut)
+    pg.evaluate("() => { store.setup = { ...defaultSetup(), players: Array.from({ length: 7 }, (_, i) => ({ name: '', color: COLORS[i] })) }; seite10('setup'); [...document.querySelectorAll('#app .hint')].find(e => e.textContent.startsWith('Das Spiel ist')).scrollIntoView({ block: 'center' }); }"); bild7(pg, 'wb005_dark_einrichten_7_spieler'); pg.context.close()
+
+    # AK-3 bis AK-5: jede Ausgabe von der Runde bis zur Siegerseite, mit und ohne Premium
+    for premium in [False, True]:
+        pg = neu10(f'{{ premiumTest: {str(premium).lower()} }}', 'light' if premium else 'dark'); art = 'mit Premium' if premium else 'ohne Premium'
+        for name, o in PARTIEN:
+            gut = []; ext = 'extreme' in o; frei = 'jubi' in o or o == '{}'
+            def st(wo, muss, tun): gut.append(schau(pg, f'{name}, {wo}, {art}', muss, (), f'() => {{ {tun}; }}'))
+            def kopf10(wo): gleich(pg.locator('#app .title').inner_text(), name, f'AK-3: Kopfzeile {wo}, {art}')
+            st('Vorhersage', ['Runde', name], f'spiel10({o})'); kopf10('der Runde')
+            if not ext: st('Stiche', ['Stiche verteilt'], f"spiel10({o}, 'tricks')")
+            if ext: st('Zahlenauswahl', ['Farbige Siegel wählen'], "fenster10({ type: 'pad', ctx: 'live', r: 1, i: 0, f: 'c' })")
+            else: st('Zahlenauswahl', ['Gewonnene Stiche wählen'], "fenster10({ type: 'pad', ctx: 'live', r: 1, i: 0, f: 'tricks' })")
+            if frei:
+                for bid in ['hidden', 'secret']:
+                    st(f'Vorhersage {bid}', ['Tippen'], f"spiel10({{ ...{o}, bid: '{bid}' }})"); st(f'Handy weitergeben {bid}', ['Handy an'], "fenster10({ type: 'pass', i: 0, stage: 'hand' })"); st(f'Tipp {bid}', ['dein Tipp'], "fenster10({ type: 'pass', i: 0, stage: 'pick' })")
+                    st(f'Stiche {bid}', ['Stiche verteilt'], f"spiel10({{ ...{o}, bid: '{bid}' }}, 'tricks')")
+                st('Plus/Minus Eins', ['nicht'], f'spiel10({{ ...{o}, pm: 1 }})')
+                st('Trumpf wählen', ['Nur zur Anzeige, für die Wertung nicht nötig. Bei einem aufgedeckten Zauberer wählt der Geber.'], f"spiel10({o}); fenster10({{ type: 'trump' }})")
+                if name == 'Klassik' and not premium: bild7(pg, 'wb005_dark_trumpf')
+            if o == '{}': st('Hellsehen', ['Haltet eure Karte an die Stirn'], 'spiel10({ hell: 1 })')
+            st('Menü', [f'{name} · 3 Spieler · Runde 2 von'], f"spiel10({o}); fenster10({{ type: 'menu' }})")
+            st('Ergebnis der Runde', ['Runde 1 gewertet'], "fenster10({ type: 'result', r: 0 })"); st('Runde korrigieren', ['Welche Runde willst du ändern?'], "fenster10({ type: 'pickround' })")
+            st('Runde bearbeiten', ['Runde 1 bearbeiten'], "fenster10({ type: 'edit', r: 0, draft: JSON.parse(JSON.stringify(store.game.rounds[0])) })")
+            for tab, muss in [('rank', 'Rangliste'), ('block', 'Σ'), ('chart', 'Punkteverlauf')]:
+                st(f'Tabelle {tab}', [muss] + ([] if premium or tab == 'rank' else ['Premium freischalten']) + (['Rundenblock'] if tab == 'block' and not premium else []), f"seite10('game', {{ tab: 'table', statTab: '{tab}' }})"); kopf10(f'der Tabelle {tab}')
+                if tab == 'block' and name == 'Klassik': bild7(pg, f'wb005_tabelle_block_{"premium" if premium else "gesperrt"}')
+            for i in range(3): st(f'Spielerdetails {i + 1}', [f'{name} · 1 Runde'], f"fenster10({{ type: 'player', i: {i} }})")
+            pg.evaluate("seite10('home')"); gut.append(schau(pg, f'{name}, Startseite, {art}', ['Laufendes Spiel', name], [ZEILE]))
+            pg.evaluate('finishGame()'); datum = pg.evaluate("new Date().toLocaleDateString('de-DE')"); gut.append(schau(pg, f'{name}, Siegerseite, {art}', ['Endstand', f'{name} · {datum}'])); st('Spielerdetails nach dem Ende', [f'{name} · 1 Runde'], "fenster10({ type: 'player', i: 0 })")
+            pg.evaluate("seite10('home')"); gut.append(schau(pg, f'{name}, Letzte Spiele, {art}', [f'{name} · 3 Spieler · {datum}'], [ZEILE]))
+            pg.evaluate(f"() => {{ store.paused = [partie(650, {{ ...{o}, laeuft: true }})]; seite10('home'); }}"); gut.append(schau(pg, f'{name}, Unterbrochen, {art}', ['Unterbrochen', f'{name} · Anna, Ben, Clara'], [ZEILE])); pg.evaluate('() => { store.paused = []; }')
+            reihe(f'AK-3 und AK-5: {name}, {art}', gut)
+        gut = []
+        for wo, muss, fenster in [('Einstellungen', 'Rechtliches', 'settings'), ('Premium-Fenster', 'Rundenblock Jede Runde nachlesen', 'paywall'), ('Regeln', 'Regeln und Wertung', 'rules')]: gut.append(schau(pg, f'{wo}, {art}', [muss], [HINWEIS] if fenster == 'settings' else (), f"() => {{ seite10('setup'); fenster10({{ type: '{fenster}' }}); }}"))
+        bild7(pg, f'wb005_regeln_{"light" if premium else "dark"}')
+        for ed in ['classic', 'jubi', 'junior', 'extreme']:
+            pg.evaluate("ed => { store.game = null; store.setup.edition = ed; fenster10({ type: 'rules' }); }", ed); gut.append(schau(pg, f'Regeln {ed}, {art}', ['Maximus:', 'Letzte Runde ohne Trumpf.']))
+            erst = {'classic': 'Klassik', 'jubi': 'Jubiläumsedition', 'junior': 'Junior', 'extreme': 'Extrem'}[ed]; k = pg.locator('.rules h4').all_inner_texts()
+            gleich([k[0], sorted(k)], [erst, ['Extrem', 'Jubiläumsedition', 'Junior', 'Klassik', 'Varianten']], f'AK-4: Überschriften der Regeln, {ed} zuerst, {art}')
+        for wo, muss, tun in [('Feedback ohne Spiel', 'Was ist dir aufgefallen?', "fenster10({ type: 'feedback', withGame: true })"), ('Feedback mit Spiel', 'Spielstand anhängen', "spiel10({}); fenster10({ type: 'feedback', withGame: true })"), ('Text kopieren', 'Markiere den Text', "fenster10({ type: 'fbcopy', text: '' })")]: gut.append(schau(pg, f'{wo}, {art}', [muss], (), f'() => {{ {tun}; }}'))
+        for act, titel, wo in [('discard', 'Spiel verwerfen?', 'menu'), ('finishnow', 'Jetzt beenden?', 'menu')]:
+            pg.evaluate("w => { spiel10({}); fenster10({ type: w }); }", wo); tipp(pg, act); gut.append(schau(pg, f'Nachfrage „{titel}“, {art}', [titel]))
+        pg.evaluate("() => { store.game = null; store.history = [partie(1)]; store.paused = [partie(2, { laeuft: true })]; seite10('home'); }")
+        for act, titel in [('delpaused', 'Spiel löschen?'), ('clearhist', 'Verlauf leeren?')]: tipp(pg, act); gut.append(schau(pg, f'Nachfrage „{titel}“, {art}', [titel], [ZEILE])); pg.evaluate("zu10()")
+        reihe(f'AK-4 und AK-5: übrige Fenster, {art}', gut)
+        if not premium: pg.evaluate("() => { store.game = null; seite10('home'); fenster10({ type: 'paywall' }); }"); bild7(pg, 'wb005_dark_premium')
+        pg.context.close()
+    # Netz unter dem Rundgang: der Quelltext, auch für Texte, die nur in der Store-Hülle oder als Meldung erscheinen. Klein geschriebene Kennungen wie wizard-block-v1 bleiben.
+    code, stelle10, treffer = seite.replace(ZEILE, '', 1).replace(HINWEIS, '', 1), 'Anfang der Datei', []
+    for z in code.split('\n'):
+        m = re.match(r'(?:async )?(?:function|const|let) (\w+)', z); stelle10 = m.group(1) if m else stelle10
+        treffer += [f'{stelle10}: „{x}“' for x in re.findall(r'Wizard|WIZARD|Block der Wahrheit|Schwarze Auge|\bExtreme\b|Catan', z)]
+    ok(not treffer, 'AK-10: keine fremden Namen im Quelltext der App' + (', sondern in ' + ', '.join(treffer[:5]) if treffer else '')); ok(stationen[0] > 350, f'Der Rundgang hat {stationen[0]} Ansichten geprüft')
+
+    # Lange Namen passen: Bogen der Startseite, Kopfzeilen und Listen bei 390 und 320 px
+    for breite in [390, 320]:
+        pg = neu10(mit("{ game: partie(1, { mode: 'einfarbig', laeuft: true, namen: ['Anna', 'Ben', 'Clara', 'Dora'] }), history: PARTIEN.map((o, i) => partie(700 + i, { ...o, namen: ['Maximiliane-Sofi', 'Ben', 'Clara'] })), paused: PARTIEN.map((o, i) => partie(720 + i, { ...o, laeuft: true })) }"), 'light', breite); f = []
+        for wo, tun in [('Startseite', "seite10('home')"), ('Runde', "seite10('game', { tab: 'round' })"), ('Menü', "fenster10({ type: 'menu' })"), ('Spielerdetails', "fenster10({ type: 'player', i: 0 })"), ('Siegerseite', "() => { zu10(); ui.view = store.history[1]; ui.screen = 'end'; render(); }")]:
+            pg.evaluate(tun); pg.wait_for_timeout(60)
+            f += [f'{wo}: {x}' for x in pg.evaluate("""() => { const f = document.documentElement.scrollWidth > innerWidth ? ['Seite zu breit'] : [];
+              document.querySelectorAll('.title, .sh p.s, .lst .s').forEach(e => { const b = document.createRange(); b.selectNodeContents(e); for (const r of b.getClientRects()) if (r.right > innerWidth && !e.closest('.itm')) f.push(e.textContent + ' ragt heraus'); });
+              document.querySelectorAll('.top').forEach(e => { if (e.getBoundingClientRect().height > 50) f.push('Kopfzeile bricht um'); });
+              const g = document.querySelector('#app .gauge:not(.sm) svg'); if (g) { const k = g.querySelectorAll('text'), h = [...k].map(t => t.getBoundingClientRect()), s = [...g.querySelectorAll('.sg')].map(t => t.getBoundingClientRect());
+                h.forEach((r, i) => { if (s.some(x => x.left < r.right && x.right > r.left && x.top < r.bottom && x.bottom > r.top)) f.push('„' + k[i].textContent + '“ stößt an den Bogen'); }); }
+              return f; }""")]
+            bild7(pg, f'wb005_lang_{breite}_{wo.lower().replace("ü", "ue")}')
+        ok(not f and not pg.js, f'AK-3: Namen mit Modus passen, {breite} px' + (': ' + ' | '.join((f + pg.js)[:4]) if f or pg.js else '')); pg.context.close()
+
+    # Spieler, die selbst so heißen, behalten ihren Namen
+    eigen = "['Wizard', 'Block der Wahrhe', 'Extreme']"; pg = neu10(f"{{ history: [partie(1, {{ namen: {eigen} }})], game: partie(2, {{ laeuft: true, namen: {eigen} }}), paused: [partie(3, {{ laeuft: true, namen: {eigen} }})] }}")
+    n = {}
+    for wo, tun in [('Runde', "seite10('game', { tab: 'round' })"), ('Tabelle', "seite10('game', { tab: 'table', statTab: 'rank' })"), ('Startseite', "seite10('home')"), ('Siegerseite', "() => { zu10(); ui.view = store.history[0]; ui.screen = 'end'; render(); }")]: pg.evaluate(tun); t = ' '.join(pg.evaluate('text10()')); n[wo] = [x in t for x in ['Wizard', 'Block der Wahrhe', 'Extreme']]
+    gleich(n, {k: [True] * 3 for k in n}, 'Spielernamen bleiben, wie sie eingegeben sind'); pg.context.close()
+
+    # AK-6: Rechtstexte, Hilfe und Manifest
+    FUSS = 'Stichblock ist eine inoffizielle Fan-App. Wizard ist eine Marke ihres jeweiligen Inhabers. Stichblock steht in keiner Verbindung zu AMIGO Spiel + Freizeit GmbH oder anderen Spieleverlagen.'
+    for f, erlaubt, muss in [('datenschutz.html', [FUSS], []), ('impressum.html', [FUSS], []),
+                             ('nutzungsbedingungen.html', [FUSS, 'Stichblock ist ein digitaler Punkteblock für Stichspiele wie Wizard.', 'Wizard und die Namen der Spielversionen sind Marken ihrer jeweiligen Inhaber und werden nur beschreibend verwendet.'], ['schaltet den Rundenblock, den Punkteverlauf und die Trefferwerte frei']),
+                             ('support.html', [FUSS, 'Stichblock ist eine inoffizielle Fan-App und steht in keiner Verbindung zu AMIGO oder anderen Spieleverlagen.'], ['Stichblock, der Punkteblock für Stichspiele', 'Klassik (auch Deluxe), Jubiläum mit Bombe und Wolke, Junior und Extrem. Dazu die Varianten Plus/Minus Eins, Verdeckter Tipp, Geheime Vorhersage, Hellsehen, Einfarbig und Maximus.', 'der Rundenblock mit allen Runden'])]:
+        pg = b.new_page(); pg.goto(URL + f); t = re.sub(r'\s+', ' ', pg.title() + ' ' + pg.inner_text('body')); m = [f'„{x[:50]}“ fehlt' for x in erlaubt + muss if x not in t]
+        for x in erlaubt: t = t.replace(x, '', 1)
+        m += [f'fremder Name in „…{t[max(0, x.start() - 30):x.end() + 20]}…“' for x in FREMD.finditer(t)]; ok(not m, f'AK-6: {f}' + (': ' + ' | '.join(m[:3]) if m else ' nennt fremde Namen nur an erlaubten Stellen')); pg.close()
+    m = json.loads((ROOT / 'manifest.webmanifest').read_text()); gleich([m['name'], m['short_name'], m['description']], ['Stichblock', 'Stichblock', 'Punkteblock für Stichspiele, mit allen Versionen und Varianten.'], 'Manifest: Name bleibt, Beschreibung ist neutral')
+
+    # AK-7: Stand der Version 1.3.3 mit Spielen aller Ausgaben, Einstellungen und Namen. AK-8: Sicherung und Spielcode daraus
+    ALT = mit("{ history: PARTIEN.map((o, i) => partie(700 + i, o)), paused: PARTIEN.map((o, i) => partie(720 + i, { ...o, laeuft: true })), game: partie(740, { mode: 'maximus', laeuft: true }), lastNames: ['Anna', 'Ben'], premiumTest: true, hintOff: true, lastBackup: 1700000000000, setup: { ...defaultSetup(), edition: 'extreme' } }")
+    pg = neu10(ALT, 'light'); vorher = pg.evaluate("localStorage.getItem('wizard-block-v1')"); lade(pg); pg.evaluate(BAU10)
+    ok(len(vorher) > 5000 and pg.evaluate("localStorage.getItem('wizard-block-v1')") == vorher and pg.evaluate('JSON.stringify(store)') == vorher, 'AK-7: Spiele, Punkte und Einstellungen sind nach dem Laden Zeichen für Zeichen gleich'); ok(not pg.js and not pg.locator('.toast').count(), 'AK-7: ohne Meldung und Fehler')
+    namen = [n for n, _ in PARTIEN]; heim(pg); punkte10 = pg.evaluate('store.history.map(g => num(ranking(g)[0].score))')
+    gleich(pg.evaluate("[...document.querySelectorAll('[data-act=\"viewhist\"]')].map(e => [e.querySelector('.s').textContent.split(' · 3 Spieler')[0], e.querySelector('.r').textContent])"), [[a, x] for a, x in zip(namen, punkte10)], 'AK-7: alte beendete Spiele tragen die neuen Namen, die Punkte stimmen')
+    gleich(pg.evaluate("[...document.querySelectorAll('[data-act=\"resumepaused\"] .s')].map(e => e.textContent)"), [f'{n} · Anna, Ben, Clara' for n in namen], 'AK-7: alte unterbrochene Spiele auch')
+    SICHER = "JSON.stringify({ app: 'wizard-block', format: 1, exported: '2026-12-25T10:00:00.000Z', version: '1.3.3', history: store.history, paused: store.paused, game: store.game, lastNames: store.lastNames }, null, 1)"
+    datei, code10 = pg.evaluate(SICHER), pg.evaluate('encodeGame(store.game)'); alt_h = pg.evaluate('JSON.stringify(store.history)'); pg.context.close()
+    pg = neu10(); gleich(spiele_ein(pg, json.dumps(datei)), '13 Spiele wiederhergestellt', 'AK-8: Sicherung aus Version 1.3.3 wird übernommen'); gleich(sorted(pg.evaluate('[...store.paused, store.game].map(g => g.id)')), [f'p{k}' for k in [*range(720, 726), 740]], 'AK-8: die unterbrochenen und das laufende Spiel sind da')
+    gleich(sorted(pg.evaluate('store.history'), key=lambda g: g['id']), sorted(json.loads(alt_h), key=lambda g: g['id']), 'AK-8: Punkte und Runden sind unverändert'); pg.context.close()
+    pg = neu10(); gleich(spiele_ein(pg, json.dumps('Feedback zu Stichblock\n\nSpiel: Wizard, Runde 3 von 5, 3 Spieler\n\nDiagnosecode:\n' + code10)), '1 Spiel wiederhergestellt', 'AK-8: Spielcode aus Version 1.3.3 wird übernommen')
+    vorher = pg.evaluate("localStorage.getItem('wizard-block-v1')"); gleich(spiele_ein(pg, "'{\"app\":\"andere-app\",\"history\":[]}'"), 'Keine Stichblock-Sicherung', 'AK-8: fremde Datei wird abgelehnt'); ok(pg.evaluate("localStorage.getItem('wizard-block-v1')") == vorher, 'AK-8: dabei ändert sich nichts'); bild7(pg, 'wb005_dark_falsche_datei'); pg.context.close()
+
+    # AK-9: Feedback nennt die Ausgabe mit dem neuen Namen
+    pg = neu10(); f = []
+    pg.evaluate("() => Object.defineProperty(navigator, 'share', { value: async d => { window.geteilt = d.text; }, configurable: true })")
+    for name, o in PARTIEN:
+        pg.evaluate(f"() => {{ window.geteilt = ''; spiel10({o}); fenster10({{ type: 'feedback', withGame: false }}); }}"); tipp(pg, 'fbsend'); t = pg.evaluate('geteilt')
+        if f'Spiel: {name}, Runde 2 von' not in t or FREMD.search(t): f.append(f'{name}: „{t[-60:]}“')
+    ok(not f, 'AK-9: Feedback nennt jede Ausgabe mit dem neuen Namen' + (': ' + ' | '.join(f[:3]) if f else '')); pg.context.close()
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)

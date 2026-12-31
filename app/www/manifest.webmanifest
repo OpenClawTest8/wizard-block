@@ -1,7 +1,7 @@
 {
   "name": "Stichblock",
   "short_name": "Stichblock",
-  "description": "Punkteblock für Wizard und andere Stichspiele, mit allen Versionen und Varianten.",
+  "description": "Punkteblock für Stichspiele, mit allen Versionen und Varianten.",
   "lang": "de",
   "id": "./",
   "start_url": "./",
