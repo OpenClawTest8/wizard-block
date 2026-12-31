@@ -1775,7 +1775,7 @@ with sync_playwright() as p:
     # AK-2 bis AK-5: was nach Abfrage und Formular gilt. Stand der Abfrage, Formular, Plan -> Aufrufe, Fläche, Zeile
     for os16 in ('android', 'ios'):
         voll16 = START16 if os16 == 'android' else IPHONE16; ohne16 = [x for x in voll16 if x != 'formular']
-        for was, stand16, form16, plan16, rufe, unten, zeile in [
+        for was, stand16, form16, plan16, rufe, unten, da16 in [
             ('AK-2: nach dem Formular nicht erlaubt', {}, dict(status='REQUIRED', canRequestAds=False), {}, ['abfrage', 'formular'], 'eigene Fläche', True),
             ('AK-2: nach der Abfrage nicht erlaubt, kein Formular da', dict(isConsentFormAvailable=False), {}, {}, ['abfrage'], 'eigene Fläche', True),
             ('AK-2: Status unbekannt, nicht erlaubt', dict(status='UNKNOWN', isConsentFormAvailable=False, privacyOptionsRequirementStatus='UNKNOWN'), {}, {}, ['abfrage'], 'eigene Fläche', False),
@@ -1785,7 +1785,7 @@ with sync_playwright() as p:
             ('AK-4: Einwilligung schon da', DARF16, {}, {}, ohne16, 'Banner', True),
             ('AK-4: keine Einwilligung nötig', dict(status='NOT_REQUIRED', canRequestAds=True, privacyOptionsRequirementStatus='NOT_REQUIRED'), {}, {}, ohne16, 'Banner', False),
             ('AK-5: Zeile fehlt bei UNKNOWN', dict(DARF16, privacyOptionsRequirementStatus='UNKNOWN'), {}, {}, ohne16, 'Banner', False)]:
-            fall16(f'WB-011, {was}, {os16}', ablauf16(rufe, unten, zeile), os=os16, stand=stand16, form=form16, plan=plan16)
+            fall16(f'WB-011, {was}, {os16}', ablauf16(rufe, unten, da16), os=os16, stand=stand16, form=form16, plan=plan16)
     def neu_gestartet(a): yield rufe16(a, ['abfrage'], 'erster Start'); a.add_init_script("delete window.plan16.abfrage;"); a.reload(); yield rufe16(a, START16, 'zweiter Start'); yield unten16(a, 'Banner', 'zweiter Start')
     fall16('WB-011, AK-3: Nach einer gescheiterten Abfrage fragt der nächste Start neu', neu_gestartet, plan={'abfrage': 'fehler'})
     # AK-6 bis AK-8: Das Formular aus den Einstellungen
