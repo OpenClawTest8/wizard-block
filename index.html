@@ -191,6 +191,13 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .secbtn{height:44px;padding:0 16px;border-radius:999px;background:var(--btn-bg);color:var(--btn-fg);font-weight:650;font-size:14px;flex:none}
 .secbtn.done{background:var(--ok-soft);color:var(--ok)}
 .opt{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:4px 14px;margin:6px 0 10px}
+/* Hinweis über der App, wenn das Speichern nicht geht (WB-009). Steht im Lauf der Seite und verdeckt nichts */
+#hinweis:not(:empty){max-width:460px;margin:0 auto;padding:calc(var(--safe-t) + 14px) 18px 0}
+#hinweis:not(:empty)+#app{padding-top:14px}
+.nots{background:var(--card);border:2px solid var(--bad);border-radius:var(--r-md);padding:14px 16px 16px;display:grid;gap:10px}
+.nots b{font-size:15.5px;color:var(--bad)}
+.nots p{margin:-4px 0 0;font-size:14px;line-height:1.45;color:var(--ink2)}
+.nots .btn.small{width:100%}
 .banner{background:var(--accent-soft);color:var(--banner-fg);border-radius:var(--r-md);padding:12px 14px;font-size:14px;line-height:1.4;margin-bottom:10px;font-weight:500}
 .ex{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
 .ex .c{background:var(--soft);border-radius:14px;padding:4px 4px 5px;text-align:center;min-width:0}
@@ -426,6 +433,9 @@ button:active{transform:scale(.97)}
 .ihint .tx b{display:block;color:var(--ink);font-size:14.5px}
 .toast{position:fixed;left:50%;bottom:calc(var(--safe-b) + 96px);transform:translateX(-50%);z-index:80;background:var(--ink);color:var(--bg);font-weight:650;font-size:14px;padding:12px 18px;border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.3);animation:toast 2.6s var(--e-out) forwards;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
 .toast.long{white-space:normal;width:max-content;max-width:min(340px,90vw);border-radius:20px;text-align:center;line-height:1.4;animation-duration:6s}
+/* Meldungen aus einem anderen Fenster stehen oben, unter der Kopfzeile oder am Rand eines offenen Fensters, und lassen Tipps durch (WB-009) */
+.toast.oben{bottom:auto;top:calc(var(--safe-t) + 66px);pointer-events:none}
+.toast.oben.rand{top:calc(var(--safe-t) + 10px)}
 @keyframes toast{0%{opacity:0;transform:translate(-50%,16px)}10%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,8px)}}
 .fb textarea{width:100%;min-height:120px;border:0;border-radius:var(--r-md);background:var(--card);color:var(--ink);font:inherit;font-size:16px;padding:14px;box-shadow:var(--shadow);resize:none;outline:none;-webkit-user-select:text;user-select:text}
 .vers{text-align:center;color:var(--muted);font-size:12px;margin-top:14px}
@@ -501,7 +511,7 @@ html.ads .nav{bottom:calc(var(--safe-b) + var(--ad));padding-bottom:6px}
 html.ads .sticky{padding-bottom:16px}
 .sh{padding-bottom:calc(var(--safe-b) + 20px + var(--ad))}
 .full{padding-bottom:calc(30px + var(--ad))}
-.toast{bottom:calc(var(--safe-b) + 96px + var(--ad))}
+.toast:not(.oben){bottom:calc(var(--safe-b) + 96px + var(--ad))}
 #adbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:70;height:calc(var(--ad) + var(--safe-b));padding:0 14px var(--safe-b);background:var(--card);border-top:1px solid var(--line);align-items:center;justify-content:center}
 html.ads #adbar{display:flex}
 #adbar .house{display:flex;align-items:center;gap:12px;width:100%;height:100%;max-width:432px;text-align:left}
@@ -554,6 +564,7 @@ html.ads #adbar{display:flex}
 </style>
 </head>
 <body>
+<div id="hinweis" role="alert"></div>
 <div id="app"></div>
 <div id="layer"></div>
 <div id="adbar"></div>
@@ -701,9 +712,21 @@ function validateTricks(g, r, rd) {
 
 /* ===== Speicher ===== */
 const LS = 'wizard-block-v1';
-let store = { setup: null, game: null, history: [], lastNames: [] };
-try { const raw = localStorage.getItem(LS); if (raw) store = Object.assign(store, JSON.parse(raw)); } catch (e) {}
-function save() { try { localStorage.setItem(LS, JSON.stringify(store)); } catch (e) {} }
+let store;
+let gelesen = null;      // Text im Speicher, wie ihn dieses Fenster zuletzt gelesen oder geschrieben hat. Steht dort etwas anderes, war es ein anderes Fenster.
+let ungesichert = false; // das letzte Speichern ging nicht, der Speicher ist voll oder gesperrt
+let getrennt = false;    // ungesichert, und ein anderes Fenster hat inzwischen gespeichert
+function imSpeicher() { try { return localStorage.getItem(LS); } catch (e) { return null; } }
+function lesbar(raw) { // Spielstand aus dem Speicher, null bei leerem oder unlesbarem Inhalt
+  try { const p = JSON.parse(raw); return p && Array.isArray(p.history) ? p : null; } catch (e) { return null; }
+}
+/* Die einzige Stelle, die den Spielstand schreibt. Was ein anderes Fenster gespeichert hat, überschreibt sie nie, das übernimmt abgleich(). */
+function save() {
+  const raw = imSpeicher(), neu = JSON.stringify(store);
+  if (raw !== gelesen && raw !== neu && lesbar(raw)) { setTimeout(() => abgleich(true)); return; }
+  try { if (raw !== neu) localStorage.setItem(LS, neu); gelesen = neu; ungesichert = getrennt = false; } catch (e) { ungesichert = true; }
+  zeigeHinweis();
+}
 
 /* Ist eine Partie vollständig? Geprüft wird beim Start der App und vor dem Einspielen einer Sicherung. */
 const HIST_MAX = 200; // so viele beendete Spiele hält der Verlauf, unterbrochene haben keine Grenze
@@ -739,39 +762,46 @@ function readGames(list, finished) { // brauchbare Partien und die Zahl der besc
   return { good, bad: list.length - good.length };
 }
 const readNames = l => Array.isArray(l) ? l.filter(n => typeof n === 'string') : [];
-const damaged = (() => { // beschädigte Einträge aus früheren Versionen entfernen, bevor etwas sie liest
-  const h = readGames(store.history, true), ps = readGames(store.paused, false), g = readGames(store.game ? [store.game] : null, false);
-  store.history = h.good; store.paused = ps.good; store.game = g.good[0] || null; store.lastNames = readNames(store.lastNames);
-  return h.bad + ps.bad + g.bad;
-})();
-
-const ui = { screen: store.game ? 'game' : 'home', tab: 'round', sheet: null, view: null };
+/* Macht aus dem Inhalt des Speichers einen Stand, mit dem die App arbeiten kann. Gilt beim Start und für den Stand aus einem anderen Fenster. */
+function aufbereitet(p) {
+  const st = Object.assign({ setup: null, game: null, history: [], lastNames: [] }, p);
+  // beschädigte Einträge aus früheren Versionen entfernen, bevor etwas sie liest
+  const h = readGames(st.history, true), ps = readGames(st.paused, false), g = readGames(st.game ? [st.game] : null, false);
+  st.history = h.good; st.paused = ps.good; st.game = g.good[0] || null; st.lastNames = readNames(st.lastNames);
+  if (!st.setup) st.setup = defaultSetup();
+  if (!st.theme) st.theme = 'dark';
+  if (!st.v2) { st.setup.plusMinus = true; st.v2 = true; }
+  if (!st.v4) {
+    const fixG = ps => ps && ps.forEach(pl => { if (pl.color === '#C9973A') pl.color = '#D6B32E'; });
+    fixG(st.setup.players); if (st.game) fixG(st.game.players); st.history.forEach(h => fixG(h.players)); st.paused.forEach(h => fixG(h.players));
+    st.v4 = true;
+  }
+  const alt = !st.v3;
+  if (alt) {
+    const mapC = c => { const k = OLD_COLORS.indexOf(c); return k >= 0 ? COLORS[k] : c; };
+    const fix = ps => ps && ps.forEach(pl => { pl.color = mapC(pl.color); });
+    fix(st.setup.players); if (st.game) fix(st.game.players); st.history.forEach(h => fix(h.players));
+    st.v3 = true;
+  }
+  return { st, alt, bad: h.bad + ps.bad + g.bad };
+}
 function defaultSetup() {
   const names = ['', '', ''];
   return { edition: 'classic', mode: 'standard', bidMode: 'open', plusMinus: true, hellsehen: false,
     bomb: true, cloud: true, extremeLong: false, extremeBase5: false,
     players: names.map((n, i) => ({ name: n, color: COLORS[i % 6] })), firstDealer: 0 };
 }
-if (!store.setup) store.setup = defaultSetup();
-if (!store.theme) store.theme = 'dark';
+const start = (() => { let p = null; gelesen = imSpeicher(); try { p = JSON.parse(gelesen); } catch (e) {} return aufbereitet(p); })();
+store = start.st;
+const damaged = start.bad;
+const ui = { screen: store.game ? 'game' : 'home', tab: 'round', sheet: null, view: null };
 function applyTheme() {
   document.documentElement.dataset.theme = store.theme;
   const m = document.querySelector('meta[name="theme-color"]');
   if (m) m.setAttribute('content', store.theme === 'dark' ? '#17191E' : '#EFEDEA');
 }
 applyTheme();
-if (!store.v2) { store.setup.plusMinus = true; store.v2 = true; }
-if (!store.v4) {
-  const fixG = ps => ps && ps.forEach(pl => { if (pl.color === '#C9973A') pl.color = '#D6B32E'; });
-  fixG(store.setup.players); if (store.game) fixG(store.game.players); (store.history || []).forEach(h => fixG(h.players)); (store.paused || []).forEach(h => fixG(h.players));
-  store.v4 = true;
-}
-if (!store.v3) {
-  const mapC = c => { const k = OLD_COLORS.indexOf(c); return k >= 0 ? COLORS[k] : c; };
-  const fix = ps => ps && ps.forEach(pl => { pl.color = mapC(pl.color); });
-  fix(store.setup.players); if (store.game) fix(store.game.players); store.history.forEach(h => fix(h.players));
-  store.v3 = true; try { localStorage.setItem(LS, JSON.stringify(store)); } catch (e) {}
-}
+if (start.alt) save();
 function freshPlayers() { store.setup.players = [0, 1, 2].map(i => ({ name: '', color: COLORS[i] })); store.setup.firstDealer = 0; }
 function recentNames() {
   const cur = store.setup.players.map(p => (p.name || '').trim().toLowerCase());
@@ -871,7 +901,8 @@ function countUp(el) {
   const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); el.textContent = f(Math.round(from + (to - from) * e)); if (k < 1) requestAnimationFrame(step); };
   setTimeout(() => requestAnimationFrame(step), +(el.dataset.delay || 0));
 }
-function render() {
+function render() { renderApp(); renderLayer(); }
+function renderApp() {
   const app = $('#app');
   if (ui.screen === 'home') app.innerHTML = homeHTML();
   else if (ui.screen === 'setup') app.innerHTML = setupHTML();
@@ -888,7 +919,6 @@ function render() {
   else app.querySelectorAll('[data-count]').forEach(el => { el.dataset.from = el.dataset.count; countUp(el); });
   if (ui.bump) { const v = app.querySelector(ui.bump.sel); if (v) { v.classList.add(ui.bump.dir > 0 ? 'bump-up' : 'bump-down'); ui.bump = null; } }
   ui.fx = [];
-  renderLayer();
 }
 
 function homeHTML() {
@@ -1547,6 +1577,8 @@ function finishGame() {
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
+  if (el.dataset.act === 'ladestand') { ladeStand(); return; }
+  if (abgleich(true)) return; // die Ansicht war veraltet, der Tipp könnte etwas anderes treffen als gemeint
   const a = el.dataset.act, d = el.dataset, s = store.setup, g = store.game;
   if (a === 'ovclose') { if (e.target === el && !(ui.sheet && ui.sheet.type === 'result')) { ui.sheet = ui.sheet && ui.sheet.parent ? ui.sheet.parent : null; renderLayer(); } return; }
   switch (a) {
@@ -1632,7 +1664,7 @@ document.addEventListener('click', e => {
     case 'menu': ui.sheet = { type: 'menu' }; break;
     case 'rules': ui.sheet = { type: 'rules' }; break;
     case 'close': ui.sheet = ui.sheet && ui.sheet.parent ? ui.sheet.parent : null; break;
-    case 'editround': { const r = +d.r; ui.sheet = { type: 'edit', r, draft: JSON.parse(JSON.stringify(g.rounds[r])) }; break; }
+    case 'editround': { const r = +d.r; ui.sheet = { type: 'edit', r, draft: JSON.parse(JSON.stringify(g.rounds[r])), vorher: JSON.stringify(g.rounds[r]) }; break; }
     case 'saveedit': { const sh = ui.sheet; sh.draft.done = true; sh.draft.phase = 'tricks'; g.rounds[sh.r] = sh.draft; ui.sheet = null; save(); break; }
     case 'finishnow': ui.sheet = { type: 'confirm', title: 'Jetzt beenden?', text: 'Gewertet werden nur die bereits abgeschlossenen Runden.', yes: 'dofinish', yesLabel: 'Beenden und werten' }; break;
     case 'dofinish': finishGame(); return;
@@ -1662,6 +1694,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset && t.dataset.name !== undefined) {
+    abgleich(); // lässt die Namen und das Eingabefeld stehen
     const i = +t.dataset.name; store.setup.players[i].name = t.value;
     const avEl = t.parentElement.querySelector('.av'); if (avEl) avEl.textContent = ini(t.value);
     const ch = document.querySelector('[data-act="dealer"][data-i="' + i + '"]');
@@ -1735,6 +1768,7 @@ async function applyAds() {
   } catch (e) { adShown = false; renderAdbar(); }
 }
 function setPremium(v) {
+  abgleich();
   if (!!store.premium === !!v) return;
   store.premium = !!v; save(); applyAds();
   if (ui.screen) { ui.fx = ['stat']; render(); }
@@ -1777,7 +1811,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.8';
+const APP_VERSION = '1.3.9';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
@@ -1789,11 +1823,86 @@ function toast(msg) {
   t.className = 'toast' + (long ? ' long' : ''); t.setAttribute('role', 'status'); t.textContent = msg;
   document.body.appendChild(t); setTimeout(() => t.remove(), long ? 6100 : 2700);
 }
+/* ===== Mehrere Fenster (WB-009) =====
+   Es gilt, was zuletzt gespeichert wurde. Ein Fenster übernimmt den Stand eines anderen, sobald der Browser ihn meldet, beim Zurückkehren
+   und vor jedem Tipp. Übernehmen schreibt nie zurück, sonst antworten sich zwei Fenster endlos. */
+const kennung = g => g.id || g.created ? (g.id || '') + ':' + (g.created || '') : JSON.stringify([g.edition, g.players.map(p => p.name)]);
+const partien = st => JSON.stringify([st.game, st.paused, st.history]);
+const sicht = () => JSON.stringify([ui.screen, ui.screen === 'home' ? [store.game, store.paused, store.history, store.hintOff] : ui.screen === 'game' ? [store.game, isPremium()] : ui.screen === 'end' && isPremium()]); // was die Seite zeigt. Beim Anlegen nichts davon, dort bleiben Eingabefeld und Tastatur stehen
+const RUHIG = ['feedback', 'fbcopy', 'rules', 'paywall']; // Fenster, die nichts vom Spielstand zeigen
+let spaeter = '';
+function melde(text) {
+  if (document.hidden) { spaeter = text; return; } // im Hintergrund sieht sie niemand, dann erst beim Zurückkehren
+  spaeter = ''; toast(text);
+  if (!getrennt) $('.toast').classList.add('oben', ui.sheet ? 'rand' : 'frei'); // unten läge sie über dem Knopf, der noch einmal getippt werden soll
+}
+function merke(o) { abgleich(); Object.assign(store, o); save(); } // Angaben, die ohne Tipp dazukommen
+function abgleich(tipp) { // true: Ein fremder Stand ist da, der Tipp zählt nicht
+  const raw = imSpeicher();
+  if (raw === gelesen || getrennt) return false;
+  const p = lesbar(raw); if (!p) return false; // leer oder unlesbar: Der Stand in diesem Fenster bleibt und wird wieder gespeichert
+  if (ungesichert && partien(store) !== partien(aufbereitet(lesbar(gelesen)).st)) {
+    getrennt = true; zeigeHinweis();
+    melde('In einem anderen Fenster ging es weiter. Runden von hier sind nicht gespeichert, oben steht, was du tun kannst.'); return true;
+  }
+  gelesen = raw; ungesichert = false; zeigeHinweis();
+  uebernimm(aufbereitet(p).st, tipp === true); return true;
+}
+function uebernimm(neu, tipp) {
+  const alt = store, thema = store.theme, premium = isPremium(), vorher = sicht(), s = ui.sheet;
+  if (ui.screen === 'setup') neu.setup = alt.setup; // was hier gerade eingegeben wird, gehört diesem Fenster
+  store = neu;
+  const wo = tipp ? 'dort' : 'in einem anderen Fenster', anders = JSON.stringify(neu.game) !== JSON.stringify(alt.game);
+  const g = neu.game, rd = g && g.rounds[g.current], rdAlt = alt.game && alt.game.rounds[alt.game.current];
+  let grund = '', heim = false;
+  const zu = text => { ui.sheet = null; grund = text; };
+  if (ui.screen === 'game' && !(g && kennung(g) === kennung(alt.game))) {
+    const ist = x => kennung(x) === kennung(alt.game); heim = true; ui.screen = 'home';
+    if (s && s.type !== 'settings' && !RUHIG.includes(s.type)) ui.sheet = null;
+    grund = `Dieses Spiel wurde ${wo} ` + (neu.history.some(ist) ? 'beendet. Es steht unter „Letzte Spiele“.' : neu.paused.some(ist) ? 'unterbrochen. Es steht unter „Unterbrochen“.' : 'verworfen.');
+  } else if (s) {
+    const e = s.type === 'edit' ? s : s.parent && s.parent.type === 'edit' ? s.parent : null; // die Zahlenauswahl gehört zur Korrektur
+    if (e) { if (JSON.stringify(g.rounds[e.r]) !== e.vorher) zu(`Runde ${e.r + 1} wurde ${wo} geändert. Es gilt der neue Stand, deine Korrektur ist geschlossen.`); }
+    else if (s.type === 'result') { if (g.current !== s.r || !rd.done) ui.sheet = null; }
+    else if (s.type === 'pass') { if (anders) zu(`Dieses Spiel wurde ${wo} geändert. Der verdeckte Tipp ist geschlossen.`); }
+    else if (s.type === 'pad' || s.type === 'trump') { if (anders && (g.current !== alt.game.current || rd.done || rd.phase !== rdAlt.phase)) zu(`Dieses Spiel wurde ${wo} geändert. Die Auswahl ist geschlossen.`); }
+    else if (s.type === 'confirm') {
+      if (s.yes === 'dodelpaused') {
+        const eins = JSON.stringify(alt.paused[s.k]), k = neu.paused.findIndex(x => JSON.stringify(x) === eins);
+        if (k >= 0) s.k = k; else zu(`Dieses Spiel wurde ${wo} geändert. Hier wurde nichts gelöscht.`);
+      } else if (s.yes === 'doclear') { if (JSON.stringify(neu.history) !== JSON.stringify(alt.history)) zu(`Der Verlauf wurde ${wo} geändert. Hier wurde nichts gelöscht.`); }
+      else if (anders) zu(`Dieses Spiel wurde ${wo} geändert. Hier wurde nichts ${s.yes === 'dofinish' ? 'beendet' : 'gelöscht'}.`);
+    }
+  }
+  if (store.theme !== thema) applyTheme();
+  if (isPremium() !== premium) applyAds();
+  if (sicht() !== vorher) { const y = window.scrollY; ui.fx = []; ui.bump = null; renderApp(); window.scrollTo(0, heim ? 0 : y); keepAwake(); }
+  if (ui.sheet !== s || (s && !RUHIG.includes(s.type))) renderLayer();
+  if (tipp) melde('In einem anderen Fenster ging es weiter. ' + (grund || 'Hier steht jetzt der neue Stand, bitte noch einmal tippen.'));
+  else if (grund) melde(grund);
+}
+function ladeStand() { // aus dem Hinweis: Die nicht gespeicherten Runden hier werden bewusst aufgegeben
+  const raw = imSpeicher(), p = lesbar(raw);
+  if (!p) { getrennt = false; save(); return; } // dort steht nichts Brauchbares mehr
+  gelesen = raw; ungesichert = getrennt = false; zeigeHinweis(); uebernimm(aufbereitet(p).st); toast('Der gespeicherte Stand ist geladen');
+}
+function zeigeHinweis() { // steht über der App, bis das Speichern wieder klappt. Neu gesetzt nur bei einem Wechsel, sonst liest ein Vorleseprogramm ihn bei jedem Tipp vor.
+  const el = document.getElementById('hinweis'), art = !ungesichert ? '' : getrennt ? 'getrennt' : 'voll';
+  if ((el.dataset.art || '') === art) return;
+  el.dataset.art = art;
+  el.innerHTML = !art ? '' : `<div class="nots"><b>Neue Eingaben werden nicht gespeichert</b><p>${getrennt
+    ? 'In einem anderen Fenster ging es weiter. Runden, die nur hier stehen, gehen beim Schließen verloren. Sichere sie als Datei oder lade den Stand aus dem anderen Fenster, dann sind sie hier weg.'
+    : 'Der Speicher ist voll oder gesperrt. Beim Schließen gehen sie verloren. Sichere deine Spiele jetzt als Datei.'}</p>
+    <button class="btn small" data-act="export">Daten sichern</button>${getrennt ? '<button class="btn small light" data-act="ladestand">Anderen Stand laden</button>' : ''}</div>`;
+}
+window.addEventListener('storage', e => { if (e.key === LS || e.key === null) abgleich(); });
+window.addEventListener('pageshow', e => { if (e.persisted) abgleich(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (spaeter) melde(spaeter); abgleich(); });
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let installPrompt = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; if (ui.screen === 'home' && !ui.sheet) render(); });
-window.addEventListener('appinstalled', () => { installPrompt = null; store.hintOff = true; save(); });
+window.addEventListener('appinstalled', () => { installPrompt = null; merke({ hintOff: true }); });
 function canHintInstall() {
   const native = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
   let framed = false; try { framed = window.self !== window.top; } catch (e) { framed = true; }
@@ -1811,7 +1920,7 @@ function installHintHTML() {
 async function doInstall() {
   if (!installPrompt) { toast(isIOS() ? 'Teilen, dann „Zum Home-Bildschirm“' : 'Im Browsermenü „App installieren“ wählen'); return; }
   installPrompt.prompt();
-  try { const r = await installPrompt.userChoice; if (r.outcome === 'accepted') { store.hintOff = true; save(); } } catch (e) {}
+  try { const r = await installPrompt.userChoice; if (r.outcome === 'accepted') merke({ hintOff: true }); } catch (e) {}
   installPrompt = null; render();
 }
 function settingsHTML() {
@@ -1869,15 +1978,15 @@ async function exportData() {
     if (C && C.Filesystem && C.Share) {
       const w = await C.Filesystem.writeFile({ path: name, data: json, directory: 'CACHE', encoding: 'utf8' });
       await C.Share.share({ title: 'Stichblock Sicherung', url: w.uri });
-      store.lastBackup = Date.now(); save(); toast('Sicherung erstellt'); return;
+      merke({ lastBackup: Date.now() }); toast('Sicherung erstellt'); return;
     }
     const file = new File([json], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Stichblock Sicherung' }); store.lastBackup = Date.now(); save(); toast('Sicherung erstellt'); return; }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Stichblock Sicherung' }); merke({ lastBackup: Date.now() }); toast('Sicherung erstellt'); return; }
   } catch (e) { if (e && e.name === 'AbortError') return; }
   try {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-    store.lastBackup = Date.now(); save(); toast('Sicherung gespeichert');
+    merke({ lastBackup: Date.now() }); toast('Sicherung gespeichert');
   } catch (e) { toast('Sicherung hier nicht möglich'); }
 }
 function importData(text) {
@@ -1890,6 +1999,7 @@ function importData(text) {
     } else data = JSON.parse(t);
   } catch (e) { toast('Datei konnte nicht gelesen werden'); return; }
   if (!data || data.app !== 'wizard-block') { toast('Keine Stichblock-Sicherung'); return; }
+  abgleich(); // die Dateiauswahl kann lange offen gewesen sein
   const hist = readGames(data.history, true), paus = readGames(data.paused, false), run = readGames(data.game ? [data.game] : null, false);
   const bad = hist.bad + paus.bad + run.bad;
   const badText = bad ? plural(bad, 'beschädigtes Spiel', 'beschädigte Spiele') + ' ausgelassen' : '';

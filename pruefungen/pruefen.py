@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert neun bis zehn Minuten."""
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert rund zehn Minuten."""
 import functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -1156,5 +1156,274 @@ with sync_playwright() as p:
             for wo, tun in STAT12:
                 if wo in ('Startseite mit Spielen', 'Runde Klassik, Stiche', 'Runde Extrem', 'Fenster Runde bearbeiten', 'Fenster Premium'): pg.evaluate(f'() => {{ zu10(); {tun}; }}'); bild7(pg, f'wb006_{thema}_{re.sub(r"[^a-z]+", "_", wo.lower())}')
             pg.context.close()
+    # 13. Mehrere Fenster und voller Speicher (WB-009)
+    # Zwei oder drei Tabs desselben Browsers, bedient mit echten Berührungen. „taub“ heißt: Der Browser meldet diesem Fenster die Änderung nicht, es merkt sie erst beim Tippen.
+    LS13 = 'wizard-block-v1'
+    VOR13 = """window.geschrieben = 0; window.taub = false; window.voll = false; window.weg = false;
+      window.addEventListener('storage', e => { if (window.taub) e.stopImmediatePropagation(); }, true);
+      document.addEventListener('visibilitychange', e => { if (e.isTrusted) e.stopImmediatePropagation(); }, true); // der Wechsel zwischen den Tabs im Test zählt nicht
+      { const echt = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (window.voll) throw new DOMException('voll', 'QuotaExceededError'); if (k === 'wizard-block-v1') window.geschrieben++; return echt.call(this, k, v); }; }
+      Object.defineProperty(document, 'hidden', { get: () => window.weg, configurable: true });"""
+    def fenster13(stand='{}', n=2, thema='dark', breite=390, html=None, vor='', hoehe=844):
+        """n Tabs mit demselben Spielstand. Die erste Seite legt ihn an, danach laden alle neu."""
+        c = b.new_context(viewport={'width': breite, 'height': hoehe}, has_touch=True, is_mobile=True, locale='de-DE', reduced_motion='reduce'); c.set_default_timeout(5000); c.clock.install(); c.add_init_script(VOR13 + vor); c.add_init_script(f'({BAU9})()')
+        alle = []
+        if html is not None: ersatz['/'] = (200, html.encode())
+        for k in range(n):
+            pg = c.new_page(); pg.js = []; pg.on('pageerror', lambda e, pg=pg: pg.js.append(str(e))); pg.goto(URL); alle.append(pg)
+            if not k and not vor: pg.evaluate(BAU); pg.evaluate("s => localStorage.setItem('wizard-block-v1', JSON.stringify({ ...store, ...s }))", pg.evaluate(f'() => ({{ theme: "{thema}", ...({stand}) }})'))
+            helfer13(pg, not vor)
+        ersatz.clear(); return alle
+    tippe12 = tippe
+    def tippe(pg, wo): pg.bring_to_front(); tippe12(pg, wo)  # Fenster im Hintergrund zeichnet der Browser nur einmal je Sekunde
+    def helfer13(pg, neu=True):
+        if neu: pg.reload()
+        for x in (BAU, BAU8, BAU10, BAU11, BAU12): pg.evaluate(x)
+    def sp13(pg): return json.loads(pg.evaluate("localStorage.getItem('wizard-block-v1')"))
+    def fertig13(g): return sum(1 for r in g['rounds'] if r['done']) if g else 0
+    def meldung13(pg): return pg.locator('.toast').inner_text() if pg.locator('.toast').count() else ''
+    def ruhig13(*alle):
+        for pg in alle: pg.evaluate("() => document.querySelectorAll('.toast').forEach(t => t.remove())")
+    def warte13(pg, bis, was='der neue Stand kommt an'):
+        try: pg.wait_for_function(bis, timeout=3000)
+        except Exception: raise Abbruch(f'{was}: nicht nach 3 Sekunden')
+    def runde13(pg, wer=0, runden=1, weiter=True):
+        """Mit dem Finger: Vorhersagen bleiben bei 0, ein Spieler macht alle Stiche, werten, weiter"""
+        for _ in range(runden):
+            tippe(pg, '#app ' + akt('confirmbids')); stelle(pg, 'live', wer, 'tricks', pg.evaluate('cardsIn(store.game, store.game.current)')); tippe(pg, '#app ' + akt('score'))
+            if weiter: tippe(pg, '#layer ' + akt('next'))
+    def menue13(pg, *acts):
+        tippe(pg, akt('menu'))
+        for x in acts: tippe(pg, '#layer ' + akt(x))
+    def fall13(was, tun, *a, **o):
+        """Ein Ablauf. tun bekommt die Fenster und gibt die Fehler zurück, auch ein Abbruch zählt als Fehler."""
+        global letzte13
+        try: alle = fenster13(*a, **o)
+        except Exception as e: ersatz.clear(); ok(False, f'{was}: Fenster öffnen sich nicht ({str(e).splitlines()[0]})'); return
+        try: f = [x for x in tun(*alle) if x]
+        except Exception as e: f = ['abgebrochen: ' + str(e).split('\n')[0]]
+        f += [f'Fehler in der App: {x}' for pg in alle for x in pg.js[:1]]; alle[0].context.close(); letzte13 = f
+        if was: ok(not f, was + (': ' + ' | '.join(f[:4]) if f else ''))
+    def soll13(ist, soll, was): return '' if ist == soll else f'{was}: {ist} statt {soll}'
+    LAUF = "{ game: partie(1, { laeuft: true, runden: 1 }) }"
+    EVA = "paused: [partie(5, { laeuft: true, namen: ['Eva', 'Finn', 'Gabi'] })]"
+
+    # AK-1: Dasselbe Spiel in Runde 2, Fenster 1 spielt bis Runde 5, in Fenster 2 wird irgendetwas getippt
+    def ak1(taub, wo):
+        def tun(a, z):
+            z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); runde13(a, runden=3)
+            if not taub: warte13(z, 'store.game.current === 4')
+            vorher = sp13(a)['game']
+            for w in wo: tippe(z, w); yield soll13(sp13(z)['game'] == vorher, True, f'nach dem Tipp auf {w} ist das Spiel unverändert')
+            for pg in (a, z): helfer13(pg); yield soll13([fertig13(pg.evaluate('store.game')), pg.evaluate('store.game.current')], [4, 4], 'nach dem Neuladen gewertete Runden und aktuelle Runde')
+        return tun
+    for wo in [[akt('tab', v='table')], [akt('menu')], [akt('home')], [akt('inc', i=0)], [akt('confirmbids')], ['#adbar ' + akt('paywall')]]: fall13(f'AK-1: verpasste Änderung, Tipp auf {wo[0]}: keine Runde geht verloren', ak1(True, wo), LAUF)
+    fall13('AK-1: gemeldete Änderung, mehrere Tipps in Fenster 2: keine Runde geht verloren', ak1(False, [akt('tab', v='table'), akt('home'), akt('resume')]), LAUF)
+    def nur_save(a, z):
+        z.evaluate('() => { window.taub = true; }'); runde13(a, runden=2); vorher = sp13(a)
+        z.evaluate('() => save()'); yield soll13(sp13(z) == vorher, True, 'save() lässt den neueren Stand stehen'); warte13(z, 'store.game.current === 3', 'und übernimmt ihn danach')
+        z.evaluate('() => { window.taub = true; }'); runde13(a); vorher = sp13(a)['game']; z.evaluate("() => { window.dispatchEvent(new Event('appinstalled')); }"); s = sp13(z)
+        yield soll13([s['game'] == vorher, s.get('hintOff')], [True, True], 'Schreiben ohne Tipp nach dem Installieren')
+    fall13('AK-1: auch Schreiben ohne Tipp überschreibt nichts', nur_save, LAUF)
+
+    # AK-2: Fenster 2 läuft mit, ohne Neuladen, ohne Sprung, ohne Meldung, ohne zurückzuschreiben
+    def ak2(a, z):
+        tippe(z, akt('tab', v='table')); z.evaluate('() => { window.scrollTo(0, 220); window.geschrieben = 0; }'); y = z.evaluate('scrollY'); runde13(a, runden=2); warte13(z, 'store.game.current === 3')
+        yield soll13([z.evaluate('ui.tab'), z.evaluate('scrollY'), z.locator('.nav .on').inner_text().strip()], ['table', y, 'Tabelle'], '„Tabelle“ bleibt gewählt, die Ansicht springt nicht'); yield soll13(y > 100, True, 'die Tabelle war gescrollt')
+        yield soll13(z.evaluate('geschrieben'), 0, 'Übernehmen schreibt nicht zurück'); yield soll13(meldung13(z), '', 'keine Meldung')
+        tippe(a, akt('tab', v='table')); yield soll13(z.evaluate('rang9()'), a.evaluate('rang9()'), 'gleiche Punkte in der Tabelle'); tippe(a, akt('tab', v='round')); tippe(z, akt('tab', v='round'))
+        runde13(a, 1, weiter=False); warte13(z, "!!ui.sheet && ui.sheet.type === 'result'", 'Fenster 2 zeigt „Runde gewertet“'); yield soll13(z.evaluate('ergebnis9()'), a.evaluate('ergebnis9()'), 'gleiches Ergebnis'); tippe(a, '#layer ' + akt('next'))
+        warte13(z, 'store.game.current === 4 && !ui.sheet', 'Fenster 2 geht mit in die nächste Runde'); yield soll13(z.evaluate('runde9()'), a.evaluate('runde9()'), 'gleiche Runde und Punkte'); yield soll13(meldung13(z), '', 'keine Meldung')
+    fall13('AK-2: Fenster 2 zeigt dieselbe Runde und dieselben Punkte ohne Neuladen', ak2, "{ game: partie(1, { laeuft: true, runden: 1, namen: ['Anna', 'Ben', 'Clara', 'Dora', 'Emil', 'Fritz'] }) }")
+
+    # AK-3: Spiel in Fenster 1 beendet, unterbrochen oder verworfen
+    ENDEN = [('beendet', lambda a: menue13(a, 'finishnow', 'dofinish'), [1, 0]), ('unterbrochen', lambda a: (tippe(a, akt('home')), tippe(a, akt('newgame'))), [0, 1]), ('verworfen', lambda a: menue13(a, 'discard', 'dodiscard'), [0, 0])]
+    def ak3(wort, ende13, zahlen, taub):
+        def tun(a, z):
+            z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); ende13(a)
+            if taub: tippe(z, akt('tab', v='table'))
+            warte13(z, "ui.screen === 'home'", 'Fenster 2 geht zur Startseite'); m = meldung13(z); yield soll13([wort in m, 'anderen Fenster' in m], [True, True], f'Meldung „{m}“')
+            for mal in ('gleich', 'nach einem Tipp', 'nach dem Neuladen'):
+                s = z.evaluate('start9()'); yield soll13([len(s['verlauf']), len(s['pause']), s['laeuft']], zahlen + [[]], f'Startseite {mal}: „Letzte Spiele“, „Unterbrochen“, laufend')
+                if mal == 'gleich': tippe(z, akt('settings')); tippe(z, akt('settheme', v='light'))
+                elif mal == 'nach einem Tipp': helfer13(z)
+        return tun
+    for wort, ende13, zahlen in ENDEN:
+        for taub in (False, True): fall13(f'AK-3: Spiel in Fenster 1 {wort}{", erst beim Tippen bemerkt" if taub else ""}: Startseite, Meldung, nichts doppelt', ak3(wort, ende13, zahlen, taub), LAUF)
+    def hinten(a, z):
+        z.evaluate('() => { window.weg = true; }'); menue13(a, 'finishnow', 'dofinish'); warte13(z, "ui.screen === 'home'"); yield soll13(meldung13(z), '', 'im Hintergrund noch keine Meldung')
+        z.evaluate("() => { window.weg = false; document.dispatchEvent(new Event('visibilitychange')); }"); yield soll13('beendet' in meldung13(z), True, 'Meldung beim Zurückkehren')
+    fall13('AK-3: Fenster 2 im Hintergrund zeigt die Meldung erst beim Zurückkehren', hinten, LAUF)
+
+    # AK-4: Der Tipp auf eine veraltete Ansicht zählt nicht, der nächste wirkt
+    def ak4(a, z):
+        z.evaluate('() => { window.taub = true; }'); runde13(a); tippe(z, akt('tab', v='table')); m = meldung13(z)
+        yield soll13([z.evaluate('ui.tab'), z.evaluate('store.game.current')], ['round', 2], 'neuer Stand da, Tipp nicht ausgeführt'); yield soll13('anderen Fenster' in m, True, f'Meldung „{m}“'); yield soll13(z.evaluate('runde9()'), a.evaluate('runde9()'), 'gleiche Ansicht')
+        tippe(z, akt('tab', v='table')); yield soll13(z.evaluate('ui.tab'), 'table', 'der nächste Tipp wirkt'); tippe(z, akt('tab', v='round')); tippe(z, akt('inc', i=1)); yield soll13(sp13(z)['game']['rounds'][2]['bids'], [0, 1, 0], 'auch Plus zählt danach genau einmal')
+        a.evaluate('() => { window.taub = true; }'); tippe(z, akt('inc', i=1)); tippe(a, akt('inc', i=0)); yield soll13(sp13(a)['game']['rounds'][2]['bids'], [0, 2, 0], 'umgekehrt genauso')
+    fall13('AK-4: ein Tipp auf den alten Stand wird nicht ausgeführt, eine Meldung sagt es', ak4, LAUF)
+
+    # AK-5: Gelöschtes kommt nicht zurück
+    def ak5(taub):
+        def tun(a, z):
+            z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); tippe(a, akt('delpaused', k=0)); tippe(a, akt('dodelpaused')); tippe(a, akt('clearhist')); tippe(a, akt('doclear'))
+            if not taub: warte13(z, '!store.history.length')
+            tippe(z, akt('settings')); tippe(z, akt('settings') if taub else akt('settheme', v='light'))
+            for pg in (a, z): s = sp13(pg); yield soll13([len(s['history']), len(s['paused'])], [0, 0], 'Verlauf und „Unterbrochen“ im Speicher')
+            helfer13(z); yield soll13(z.evaluate('start9()'), {'laeuft': [], 'pause': [], 'verlauf': []}, 'nach dem Neuladen')
+        return tun
+    for taub in (False, True): fall13(f'AK-5: Gelöschtes kommt nicht zurück{", erst beim Tippen bemerkt" if taub else ""}', ak5(taub), "{ history: viele(10, 13), " + EVA + " }")
+
+    # AK-6: Offene Fragen schließen sich, wenn sich genau das ändert, worauf sie sich beziehen
+    GANZ = "{ game: partie(1, { laeuft: true, runden: 2 }), history: viele(10, 13), " + EVA + " }"
+    zur13 = lambda pg: tippe(pg, akt('home'))
+    FRAGEN = [('Spiel löschen?', lambda z: (zur13(z), tippe(z, akt('delpaused', k=0))), 'dodelpaused', lambda a: (zur13(a), tippe(a, akt('delpaused', k=0)), tippe(a, akt('dodelpaused')))), ('Verlauf leeren?', lambda z: (zur13(z), tippe(z, akt('clearhist'))), 'doclear', lambda a: menue13(a, 'finishnow', 'dofinish')),
+              ('Spiel verwerfen?', lambda z: menue13(z, 'discard'), 'dodiscard', runde13), ('Jetzt beenden?', lambda z: menue13(z, 'finishnow'), 'dofinish', runde13)]
+    def ak6(frage, auf13, ja, aendere, taub):
+        def tun(a, z):
+            auf13(z); yield soll13(z.locator('#layer h3').inner_text(), frage, 'Frage offen'); z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); aendere(a); vorher = sp13(a)
+            if taub: tippe(z, '#layer ' + akt(ja))
+            warte13(z, '!ui.sheet', 'die Frage schließt sich'); m = meldung13(z); s = sp13(z); yield soll13(bool(m), True, 'Meldung'); yield soll13([s['game'], s['history'], s['paused']] == [vorher['game'], vorher['history'], vorher['paused']], True, 'nichts gelöscht, nichts beendet')
+        return tun
+    for frage, auf13, ja, aendere in FRAGEN:
+        for taub in (False, True): fall13(f'AK-6: „{frage}“ schließt sich mit Meldung{", erst beim Tippen bemerkt" if taub else ""}', ak6(frage, auf13, ja, aendere, taub), GANZ)
+    def dora(taub):
+        def tun(a, z):
+            tippe(z, akt('delpaused', k=0)); z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); tippe(a, akt('resume')); zur13(a); tippe(a, akt('newgame'))
+            if taub: tippe(z, '#layer ' + akt('dodelpaused')); yield soll13(len(sp13(z)['paused']), 2, 'der erste Tipp löscht nichts')
+            warte13(z, 'store.paused.length === 2'); yield soll13(z.evaluate('!!ui.sheet && ui.sheet.type'), 'confirm', 'die Frage nach Eva bleibt offen'); tippe(z, '#layer ' + akt('dodelpaused')); yield soll13([g['players'][0]['name'] for g in sp13(z)['paused']], ['Dora'], 'gelöscht ist nur Eva')
+        return tun
+    for taub in (False, True): fall13(f'AK-6: Kommt ein anderes unterbrochenes Spiel dazu, löscht „Löschen“ nur das gemeinte{", erst beim Tippen bemerkt" if taub else ""}', lambda a, z, t=taub: ([zur13(a), zur13(z)] and dora(t)(a, z)), "{ game: partie(1, { laeuft: true, namen: ['Dora', 'Emil', 'Fritz'] }), " + EVA + " }")
+
+    # AK-7: Eine offene Korrektur bleibt, solange ihre Runde gleich bleibt
+    def korrigiere13(pg, r, ziel): menue13(pg, 'pickround'); tippe(pg, '#layer ' + akt('editround', r=r)); stelle(pg, 'edit', 1, 'bids', ziel)
+    def ak7(taub):
+        def tun(a, z):
+            korrigiere13(z, 0, 1); z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); runde13(a, runden=2)
+            if taub: tippe(z, akt('saveedit')); yield soll13('anderen Fenster' in meldung13(z), True, 'Meldung')
+            warte13(z, 'store.game.current === 4'); yield soll13(z.evaluate("ui.sheet && ui.sheet.type === 'edit' && wert9('#layer .val[data-i=\"1\"][data-f=\"bids\"]')"), 1, 'die Korrektur ist noch offen'); vorher = sp13(a)['game']; tippe(z, akt('saveedit')); vorher['rounds'][0]['bids'][1] = 1
+            yield soll13(sp13(z)['game'] == vorher, True, 'gespeichert sind die Korrektur und die neuen Runden'); warte13(a, 'store.game.rounds[0].bids[1] === 1', 'Fenster 1 bekommt die Korrektur')
+        return tun
+    for taub in (False, True): fall13(f'AK-7: Korrektur bleibt offen, während Fenster 1 weiterspielt{", erst beim Tippen bemerkt" if taub else ""}', ak7(taub), GANZ)
+    def gleiche_runde(a, z):
+        korrigiere13(z, 0, 1); tippe(z, '#layer ' + akt('pad', i=2, f='bids')); korrigiere13(a, 0, 0); stelle(a, 'edit', 2, 'bids', 1); tippe(a, akt('saveedit')); warte13(z, '!ui.sheet', 'die Korrektur schließt sich, auch unter der Zahlenauswahl'); m = meldung13(z)
+        yield soll13('Runde 1' in m, True, f'Meldung „{m}“'); tippe(z, akt('tab', v='table')); yield soll13(sp13(z)['game']['rounds'][0]['bids'], [0, 0, 1], 'es gilt der Stand aus Fenster 1')
+    fall13('AK-7: dieselbe Runde in Fenster 1 geändert: Die Korrektur schließt sich mit Meldung', gleiche_runde, GANZ)
+    def spiel_zu_ende(a, z):
+        korrigiere13(z, 0, 1); menue13(a, 'finishnow', 'dofinish'); warte13(z, "!ui.sheet && ui.screen === 'home'", 'die Korrektur schließt sich'); yield soll13('beendet' in meldung13(z), True, 'Meldung'); s = sp13(z); yield soll13([len(s['history']), s['history'][0]['rounds'][0]['bids'][1]], [4, 0], 'es gilt der Stand aus Fenster 1')
+    fall13('AK-7: Spiel in Fenster 1 zu Ende: Die Korrektur schließt sich mit Meldung', spiel_zu_ende, GANZ)
+
+    # AK-8: Beim Anlegen bleiben Eingabefeld, Tastatur und Namen
+    def ak8(taub):
+        def tun(a, z):
+            zur13(z); tippe(z, akt('newgame')); warte13(a, "ui.screen === 'home'"); tippe(a, akt('resumepaused', k=0)); warte13(z, '!!store.game'); z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}')
+            z.locator('[data-name="0"]').tap(); z.keyboard.type('Mi'); z.evaluate("() => { document.activeElement.id = 'feld13'; }"); runde13(a); z.keyboard.type('ra'); tippe(a, akt('menu')); tippe(a, akt('theme')); z.keyboard.type('bel')
+            yield soll13(z.evaluate("[document.activeElement.id, document.activeElement.value]"), ['feld13', 'Mirabel'], 'dasselbe Eingabefeld ist aktiv'); warte13(z, "document.documentElement.dataset.theme === 'light'", 'das Aussehen zieht mit')
+            for k, x in [(1, 'Nils'), (2, 'Olga')]: z.locator(f'[data-name="{k}"]').tap(); z.keyboard.type(x)
+            zur13(a); tippe(a, akt('resume')); runde13(a); vorher = sp13(a)['game']; tippe(z, akt('start'))
+            if taub: yield soll13(z.evaluate("[ui.screen, ...store.setup.players.map(p => p.name)]"), ['setup', 'Mirabel', 'Nils', 'Olga'], 'der erste Tipp zählt nicht, die Namen bleiben'); tippe(z, akt('start'))
+            s = sp13(z); yield soll13([p['name'] for p in s['game']['players']], ['Mirabel', 'Nils', 'Olga'], 'Namen im neuen Spiel'); yield soll13(any(g == vorher for g in s['paused']), True, 'das Spiel aus Fenster 1 steht mit allen Runden unter „Unterbrochen“')
+        return tun
+    for taub in (False, True): fall13(f'AK-8: Namen tippen, während Fenster 1 spielt und umstellt{", ohne Meldung vom Browser" if taub else ""}', ak8(taub), LAUF)
+    def zwei_anlegen(a, z):
+        tippe(z, akt('newgame')); tippe(a, akt('newgame')); z.locator('[data-name="0"]').tap(); z.keyboard.type('Zoe'); tippe(a, akt('ed', v='extreme')); a.locator('[data-name="0"]').tap(); a.keyboard.type('Adam'); z.keyboard.type('y')
+        for pg, soll in [(a, ['extreme', 'Adam']), (z, ['classic', 'Zoey'])]: yield soll13(pg.evaluate('[store.setup.edition, store.setup.players[0].name]'), soll, 'jedes Fenster behält seine Angaben')
+    fall13('AK-8: zwei Fenster legen gleichzeitig ein Spiel an', zwei_anlegen)
+
+    # AK-9 bis AK-11: Der Speicher des Browsers ist wirklich voll, gefüllt bis auf das letzte Zeichen
+    FUELLE = "() => { let n = 4194304, k = 0; while (n >= 1) { try { localStorage.setItem('fremd' + k, 'x'.repeat(n)); k++; } catch (e) { n = Math.floor(n / 2); } } return k; }"
+    LEERE = "() => Object.keys(localStorage).filter(k => k.startsWith('fremd')).forEach(k => localStorage.removeItem(k))"
+    HINWEIS = "() => [...document.querySelectorAll('.nots')].map(e => { const r = e.getBoundingClientRect(), n = document.querySelector('#app .top').getBoundingClientRect(); return [r.width > 0, r.top + scrollY >= 0, r.bottom <= n.top, e.innerText.includes('nicht gespeichert'), e.innerText.includes('verloren'), e.querySelectorAll('[data-act=\"export\"]').length]; })"
+    GUT13 = [[True, True, True, True, True, 1]]
+    def ak9(a):
+        a.evaluate("() => { store.game.players[0].name = 'Anna'; window.meldungen = 0; new MutationObserver(l => l.forEach(m => m.addedNodes.forEach(n => { if (n.className && n.className.startsWith('toast')) window.meldungen++; }))).observe(document.body, { childList: true }); }")
+        yield soll13(a.evaluate(HINWEIS), [], 'vorher kein Hinweis'); a.evaluate(FUELLE); runde13(a, runden=2); yield soll13(a.evaluate(HINWEIS), GUT13, 'im Spiel: ein Hinweis, oben, verdeckt nichts, mit Text und Knopf')
+        for x in ['tab', 'home', 'resume']: tippe(a, akt(x)); yield soll13(a.evaluate(HINWEIS), GUT13, f'nach {x}')
+        yield soll13(a.evaluate('meldungen'), 0, 'keine Meldung bei jedem Tipp'); yield soll13(fertig13(sp13(a)['game']) < 3, True, 'der Speicher ist wirklich voll')
+        with a.expect_download() as datei: tippe(a, '#hinweis ' + akt('export'))
+        text = Path(datei.value.path()).read_bytes(); g = a.evaluate('store.game'); yield soll13([fertig13(g), json.loads(text)['game'] == g], [3, True], 'AK-10: die Datei enthält auch die nicht gespeicherten Runden'); yield soll13(a.evaluate(HINWEIS), GUT13, 'nach dem Sichern steht der Hinweis weiter da')
+        frisch = fenster13(n=1)[0]; frisch.set_input_files('#importfile', {'name': 's.json', 'mimeType': 'application/json', 'buffer': text}); warte13(frisch, '!!store.game', 'AK-10: einspielen'); yield soll13(sp13(frisch)['game'] == g, True, 'AK-10: in einem frischen Browser ist alles da'); frisch.context.close()
+        a.evaluate(LEERE); tippe(a, akt('inc', i=1)); yield soll13(a.evaluate(HINWEIS), [], 'AK-11: der Hinweis verschwindet von selbst'); g = a.evaluate('store.game'); helfer13(a); yield soll13([a.evaluate('store.game') == g, fertig13(g)], [True, 3], 'AK-11: nach dem Neuladen ist alles da')
+    fall13('AK-9 bis AK-11: voller Speicher: Hinweis einmal oben, Sicherung vollständig, Hinweis geht von selbst', ak9, LAUF, 1)
+    GESPERRT = "Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('gesperrt', 'SecurityError'); } });"
+    def gesperrt13(a):
+        tippe(a, akt('newgame')); tippe(a, akt('start')); runde13(a, runden=2); yield soll13(a.evaluate(HINWEIS), GUT13, 'Hinweis steht da'); yield soll13(fertig13(a.evaluate('store.game')), 2, 'die App bleibt spielbar')
+    fall13('Speichern ganz gesperrt: Hinweis wie bei vollem Speicher, die App bleibt spielbar', gesperrt13, n=1, vor=GESPERRT)
+    def beide_voll(a, z):
+        z.evaluate('() => { window.voll = true; }'); runde13(z, runden=2); runde13(a); warte13(z, "document.querySelectorAll('[data-act=\"ladestand\"]').length === 1", 'der Hinweis nennt beide Wege'); yield soll13('anderen Fenster' in meldung13(z), True, 'Meldung')
+        yield soll13([fertig13(z.evaluate('store.game')), fertig13(sp13(z)['game'])], [3, 2], 'die Runden aus Fenster 2 sind noch da, der gespeicherte Stand auch'); z.evaluate('() => { window.voll = false; }'); tippe(z, akt('inc', i=1)); yield soll13([z.evaluate('store.game.rounds[3].bids[1]'), fertig13(sp13(z)['game'])], [1, 2], 'Fenster 2 bleibt spielbar und überschreibt nichts')
+        with z.expect_download() as datei: tippe(z, '#hinweis ' + akt('export'))
+        yield soll13(fertig13(json.loads(Path(datei.value.path()).read_bytes())['game']), 3, 'die Sicherung enthält sie'); tippe(z, akt('ladestand')); yield soll13([fertig13(z.evaluate('store.game')), z.evaluate(HINWEIS), z.evaluate('store.game') == sp13(a)['game']], [2, [], True], '„Anderen Stand laden“ übernimmt den gespeicherten Stand'); tippe(z, akt('inc', i=1)); yield soll13(sp13(z)['game']['rounds'][2]['bids'][1], 1, 'danach speichert Fenster 2 wieder')
+    fall13('Voller Speicher und zwei Fenster: Nicht gespeicherte Runden verschwinden nicht von selbst', beide_voll, LAUF)
+    def nur_einstellung(a, z):
+        z.evaluate('() => { window.voll = true; }'); menue13(z, 'theme'); yield soll13(z.evaluate(HINWEIS), GUT13, 'Hinweis'); runde13(a); warte13(z, 'store.game.current === 2', 'ohne eigene Runden übernimmt Fenster 2 den neuen Stand'); yield soll13(z.evaluate(HINWEIS), [], 'Hinweis weg')
+    fall13('Voller Speicher, aber keine Runde offen: Fenster 2 übernimmt den neuen Stand', nur_einstellung, LAUF)
+    # Tippflächen, Kontrast und Breite des Hinweises, dazu die Bilder für die Übergabe
+    for breite in (390, 320):
+        for thema in ('light', 'dark'):
+            def aussehen(a, z):
+                def bild13(pg, n):
+                    if BILDER: BILDER.mkdir(parents=True, exist_ok=True); pg.wait_for_timeout(400); pg.screenshot(path=str(BILDER / f'wb009_{thema}_{breite}_{n}.png'))
+                def sauber13(pg, wo): return [f'{wo}: {x}' for x in pg.evaluate('blass12()') + pg.evaluate('w => klein12(w)', 44 if breite >= 390 else 38) + ([] if pg.evaluate('document.documentElement.scrollWidth <= innerWidth') else ['zu breit'])]
+                z.evaluate('() => { window.taub = true; }'); runde13(a); tippe(z, akt('tab', v='table')); bild13(z, 'ak4_meldung'); k = z.locator('.toast').evaluate('t => { const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && t.scrollWidth <= t.clientWidth + 1 && r.top >= document.querySelector("#app .top").getBoundingClientRect().bottom && r.bottom < document.querySelector("#app .pl").getBoundingClientRect().top; }'); yield soll13(k, True, 'Meldung ganz lesbar, zwischen Kopfzeile und Spielern'); ruhig13(z)
+                a.evaluate('() => { window.voll = true; }'); runde13(a); bild13(a, 'hinweis_spiel'); yield from sauber13(a, 'Hinweis im Spiel'); yield soll13(a.locator('#hinweis button').bounding_box()['height'] >= 44, True, 'Knopf mindestens 44 px hoch'); zur13(a); bild13(a, 'hinweis_start'); yield from sauber13(a, 'Hinweis auf der Startseite')
+                yield soll13(a.locator('#hinweis').get_attribute('role'), 'alert', 'Vorleseprogramme melden den Hinweis'); z.evaluate('() => { window.taub = false; }'); tippe(z, akt('inc', i=0)); warte13(a, 'getrennt'); ruhig13(a); bild13(a, 'hinweis_zwei_fenster'); yield from sauber13(a, 'Hinweis bei zwei Fenstern')
+                z.evaluate('() => { window.taub = false; }'); a.evaluate('() => { window.voll = false; }'); tippe(a, akt('ladestand')); tippe(a, akt('resume')); menue13(a, 'finishnow', 'dofinish'); warte13(z, "ui.screen === 'home'"); bild13(z, 'ak3_meldung'); k = z.locator('.toast').evaluate('t => { const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && t.scrollWidth <= t.clientWidth + 1; }'); yield soll13(k, True, 'Meldung ganz lesbar')
+            fall13(f'AK-9: Hinweis und Meldungen lesbar, Knöpfe groß genug, {breite} px, {thema}', aussehen, LAUF, 2, thema, breite)
+
+    # Randfälle
+    def zurueck13(ereignis):
+        def tun(a, z): z.evaluate('() => { window.taub = true; }'); runde13(a, runden=2); z.evaluate(ereignis); yield soll13([z.evaluate('store.game.current'), z.evaluate('runde9()') == a.evaluate('runde9()')], [3, True], 'zeigt den neuen Stand')
+        return tun
+    fall13('Fenster 2 kommt aus dem Hintergrund: neuer Stand ohne Tipp', zurueck13("() => { document.dispatchEvent(new Event('visibilitychange')); }"), LAUF)
+    fall13('Fenster 2 kommt über „Zurück“ wieder: neuer Stand ohne Tipp', zurueck13("() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); }"), LAUF)
+    def gewertet(taub):
+        def tun(a, z):
+            runde13(a, weiter=False); warte13(z, '!!ui.sheet'); z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); tippe(a, '#layer ' + akt('next')); runde13(a)
+            if taub: tippe(z, '#layer ' + akt('next'))
+            warte13(z, 'store.game.current === 3 && !ui.sheet', 'Fenster 2 steht in Runde 4'); yield soll13([sp13(z)['game']['current'], fertig13(sp13(z)['game'])], [3, 3], 'gespeichert')
+        return tun
+    for taub in (False, True): fall13(f'„Runde gewertet“ in beiden Fenstern offen: Fenster 2 springt nicht zurück{", erst beim Tippen bemerkt" if taub else ""}', gewertet(taub), LAUF)
+    def verdeckt13(taub):
+        def tun(a, z):
+            tippe(z, akt('pass', i=0)); tippe(z, akt('passshow')); z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); tippe(a, akt('pass', i=1)); tippe(a, akt('passshow')); tippe(a, akt('passset', v=2))
+            if taub: tippe(z, '#layer ' + akt('passset', v=1))
+            warte13(z, '!ui.sheet && !document.querySelector(".full")', 'die Vorhersage schließt sich'); yield soll13(bool(meldung13(z)), True, 'Meldung'); g = sp13(z)['game']['rounds'][1]; yield soll13([g['bids'][1], g['tipped']], [2, [False, True, False]], 'nur der Tipp aus Fenster 1 zählt'); yield soll13(z.evaluate("[...document.querySelectorAll('#app .pl')].some(e => /[^.\\d]2(?!\\d| Karten)/.test(e.innerText.replace(/\\d+\\.|-?\\d+ Pkt\\./g, '')))"), False, 'keine Ansage zu sehen')
+        return tun
+    for taub in (False, True): fall13(f'Verdeckte Vorhersage in Fenster 2 schließt sich, ohne eine Ansage zu zeigen{", erst beim Tippen bemerkt" if taub else ""}', verdeckt13(taub), "{ game: { ...partie(1, { laeuft: true, runden: 1 }), bidMode: 'hidden' } }")
+    def letzte(taub):
+        def tun(a, z):
+            runde13(a, weiter=False); warte13(z, '!!ui.sheet'); z.evaluate(f'() => {{ window.taub = {json.dumps(taub)}; }}'); tippe(a, '#layer ' + akt('next'))
+            if taub: tippe(z, '#layer ' + akt('next'))
+            warte13(z, "ui.screen === 'home'"); s = sp13(z); yield soll13([len(s['history']), s['game'], len(z.evaluate('start9().verlauf'))], [1, None, 1], 'das Spiel steht einmal im Verlauf')
+        return tun
+    for taub in (False, True): fall13(f'Letzte Runde in beiden Fenstern: ein Eintrag im Verlauf{", erst beim Tippen bemerkt" if taub else ""}', letzte(taub), "{ game: partie(1, { laeuft: true, runden: 19 }) }")
+    def altes_spiel(a, z):
+        zur13(z); tippe(z, akt('viewhist', k=1)); vorher = z.evaluate('ende9()'); runde13(a); warte13(z, 'store.game.current === 3'); yield soll13([z.evaluate('ui.screen'), z.evaluate('ende9()') == vorher, meldung13(z)], ['end', True, ''], 'das alte Spiel bleibt offen')
+        zur13(a); tippe(a, akt('clearhist')); tippe(a, akt('doclear')); warte13(z, '!store.history.length'); yield soll13([z.evaluate('ui.screen'), z.evaluate('ende9()') == vorher], ['end', True], 'auch wenn der Verlauf geleert ist'); tippe(z, akt('leaveend')); yield soll13([len(sp13(z)['history']), len(z.evaluate('start9().verlauf'))], [0, 0], 'der Eintrag kommt nicht zurück')
+    fall13('Altes Spiel in Fenster 2 bleibt offen', altes_spiel, GANZ)
+    def eingespielt(a, z):
+        text = a.evaluate("sicherung({ history: viele(50, 54), paused: viele(60, 62, { laeuft: true }) })"); a.set_input_files('#importfile', {'name': 's.json', 'mimeType': 'application/json', 'buffer': text.encode()}); warte13(z, 'store.history.length === 7'); yield soll13(z.evaluate('partien(store)') == a.evaluate('partien(store)'), True, 'Fenster 2 hat alle Spiele')
+    fall13('Sicherung in Fenster 1 eingespielt: Fenster 2 übernimmt alle Spiele', eingespielt, GANZ)
+    def hell13(a, z): menue13(a, 'theme'); warte13(z, "document.documentElement.dataset.theme === 'light'"); yield soll13([meldung13(z), z.evaluate('ui.screen')], ['', 'game'], 'ohne Meldung')
+    fall13('Hell und dunkel umgestellt: Fenster 2 zieht mit, ohne Meldung', hell13, LAUF)
+    def unlesbar(wie):
+        def tun(a, z): vorher = z.evaluate('JSON.stringify(store)'); a.evaluate(wie); z.wait_for_timeout(150); yield soll13(z.evaluate('JSON.stringify(store)') == vorher, True, 'Fenster 2 behält seinen Stand'); tippe(z, akt('tab', v='table')); yield soll13([z.evaluate('ui.tab'), sp13(z)['game'] == json.loads(vorher)['game'], meldung13(z)], ['table', True, ''], 'und speichert ihn beim nächsten Tipp wieder')
+        return tun
+    for was, wie in [('leer', '() => localStorage.clear()'), ('kein JSON', "() => localStorage.setItem('wizard-block-v1', '{\"game\":')"), ('null', "() => localStorage.setItem('wizard-block-v1', 'null')"), ('ohne Verlauf', "() => localStorage.setItem('wizard-block-v1', '{\"history\":5}')")]: fall13(f'Speicher unlesbar oder leer ({was}): Das offene Fenster verliert nichts', unlesbar(wie), LAUF)
+    def drei(a, z, d):
+        d.evaluate('() => { window.taub = true; }'); runde13(a); warte13(z, 'store.game.current === 2'); runde13(z); warte13(a, 'store.game.current === 3'); tippe(d, akt('home')); yield soll13([d.evaluate('store.game.current'), d.evaluate('ui.screen')], [3, 'game'], 'Fenster 3 übernimmt'); runde13(d); warte13(a, 'store.game.current === 4'); warte13(z, 'store.game.current === 4')
+        yield soll13([x.evaluate('runde9()') == a.evaluate('runde9()') for x in (z, d)] + [fertig13(sp13(a)['game'])], [True, True, 4], 'alle drei zeigen dasselbe')
+    fall13('Drei Fenster, abwechselnd gespielt', drei, LAUF, 3)
+    def notiz13(a, z):
+        zur13(z); tippe(z, akt('settings')); tippe(z, akt('feedback')); z.locator('#fbtext').tap(); z.keyboard.type('Beim Werten '); runde13(a); warte13(z, 'store.game.current === 3'); z.keyboard.type('ruckelt es'); yield soll13(z.evaluate("[document.activeElement.id, document.activeElement.value]"), ['fbtext', 'Beim Werten ruckelt es'], 'Text und Tastatur')
+    fall13('Feedback in Fenster 2 tippen, während Fenster 1 spielt: Der Text bleibt', notiz13, GANZ)
+    # AK-13: Gegenproben. Ein Fenster, das ungeprüft zurückschreibt, und eine App, die bei vollem Speicher schweigt, fallen auf.
+    ALT13 = [('Fenster schreibt ungeprüft zurück', [("if (raw !== gelesen && raw !== neu && lesbar(raw))", 'if (false)'), ('if (abgleich(true)) return;', '')], lambda: [(ak1(True, [akt('tab', v='table')]), LAUF, 2), (ak5(True), "{ history: viele(10, 13), " + EVA + " }", 2)]), ('App schweigt bei vollem Speicher', [("'' : getrennt ?", "'' : true ? '' : getrennt ?")], lambda: [(ak9, LAUF, 1)])]
+    for was, tausch, laeufe in ALT13:
+        alt13 = seite; da = all(x in seite for x, _ in tausch); g13 = []
+        for x, y in tausch: alt13 = alt13.replace(x, y)
+        for tun, stand13, n13 in laeufe(): fall13('', tun, stand13, n13, html=alt13); g13.append(letzte13)
+        ok(da and all(g13), f'AK-13: {was}: fällt auf ({(g13[0] or ["nichts"])[0][:110]})')
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
