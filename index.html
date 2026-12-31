@@ -810,6 +810,14 @@ function applyTheme() {
 applyTheme();
 if (start.alt) save();
 function freshPlayers() { store.setup.players = [0, 1, 2].map(i => ({ name: '', color: COLORS[i] })); store.setup.firstDealer = 0; }
+// Jede Änderung an der Reihe der Mitspieler: Der Geber bleibt dieselbe Person. Ist sie nicht mehr dabei, gibt die nächste, nach der letzten die erste
+function reihe(s, tun) {
+  const geber = s.players[s.firstDealer];
+  tun(s.players);
+  const platz = s.players.indexOf(geber);
+  if (platz >= 0) s.firstDealer = platz;
+  else if (s.firstDealer >= s.players.length) s.firstDealer = 0;
+}
 function recentNames() {
   const cur = store.setup.players.map(p => (p.name || '').trim().toLowerCase());
   const all = [...(store.lastNames || [])];
@@ -1232,7 +1240,7 @@ function tableHTML(g) {
   h += `<div class="seg" style="margin-bottom:14px">${[['rank', 'Rangliste'], ['block', 'Block'], ['chart', 'Verlauf']].map(([k, v]) => `<button class="${tab === k ? 'on' : ''}" data-act="stattab" data-v="${k}">${v}${k !== 'rank' && !isPremium() ? I.lock.replace('<svg', '<svg class="lk"') : ''}</button>`).join('')}</div>`;
   if (!done && tab !== 'block') return h + `<div class="card"><div class="empty">Nach der ersten gewerteten Runde erscheinen hier Rangliste und Werte.</div></div>`;
   if (tab === 'rank') h += leaderCard(g) + rankList(g);
-  else if (tab === 'block') h += locked(blockTable(g), 'Rundenblock', 'Alle Runden mit Ansage und Stichen nachlesen und korrigieren.');
+  else if (tab === 'block') h += locked(blockTable(g), 'Rundenblock', 'Alle Runden mit Ansage und Stichen nachlesen.');
   else h += locked(chartHTML(g) + roundBars(g), 'Punkteverlauf', 'Wer wann vorne lag und wie jede Runde lief.');
   return h;
 }
@@ -1292,7 +1300,7 @@ function blockTable(g) {
   });
   const t = totals(g), rk = ranking(g), any = g.rounds.some(x => x.done);
   h += `</tbody><tfoot><tr><td class="rn">Σ</td>` + t.map((v, i) => `<td class="${any && rk[0].i === i ? 'lead' : ''}">${num(v)}</td>`).join('') + `</tr></tfoot></table></div></div>`;
-  h += `<p class="hint" style="text-align:left;margin:8px 6px 0">${g.edition === 'extreme' ? 'Unten: Strafpunkte der Runde, SM für Schwarzmagier.' : 'Unten: Ansage/Stiche, Punkt grün bei Treffer.'} Gewertete Runden antippen zum Bearbeiten.</p>`;
+  h += `<p class="hint" style="text-align:left;margin:8px 6px 0">${g.edition === 'extreme' ? 'Unten: Strafpunkte der Runde, SM für Schwarzmagier.' : 'Unten: Ansage/Stiche, Punkt grün bei Treffer.'}${isPremium() ? ' Gewertete Runden antippen zum Bearbeiten.' : ''}</p>`;
   return h;
 }
 
@@ -1655,13 +1663,13 @@ document.addEventListener('click', e => {
       else if (s.players.length < EDITIONS[s.edition].max) { const used = s.players.map(p => p.color); s.players.push({ name: d.v, color: COLORS.find(c => !used.includes(c)) || COLORS[0] }); }
       break;
     }
-    case 'ed': s.edition = d.v; { const e2 = EDITIONS[d.v]; while (s.players.length > e2.max) s.players.pop(); while (s.players.length < e2.min) s.players.push({ name: '', color: COLORS[s.players.length % COLORS.length] }); } if (s.firstDealer >= s.players.length) s.firstDealer = 0; break;
+    case 'ed': s.edition = d.v; reihe(s, p => { const e2 = EDITIONS[d.v]; while (p.length > e2.max) p.pop(); while (p.length < e2.min) p.push({ name: '', color: COLORS[p.length % COLORS.length] }); }); break;
     case 'mode': s.mode = d.v; break;
     case 'bidmode': s.bidMode = d.v; break;
     case 'toggle': s[d.k] = !s[d.k]; break;
     case 'padd': { const used = s.players.map(p => p.color); s.players.push({ name: '', color: COLORS.find(c => !used.includes(c)) || COLORS[0] }); break; }
-    case 'pdel': s.players.splice(+d.i, 1); if (s.firstDealer >= s.players.length) s.firstDealer = 0; break;
-    case 'pup': { const i = +d.i; [s.players[i - 1], s.players[i]] = [s.players[i], s.players[i - 1]]; break; }
+    case 'pdel': reihe(s, p => p.splice(+d.i, 1)); break;
+    case 'pup': { const i = +d.i; reihe(s, p => { [p[i - 1], p[i]] = [p[i], p[i - 1]]; }); break; }
     case 'dealer': s.firstDealer = +d.i; break;
     case 'start': if (!setupError()) { startGame(); return; } break;
     case 'tab': ui.tab = d.v; break;
@@ -1779,7 +1787,7 @@ function paywallHTML() {
   return `<div class="pw"><div class="pico">${I.star.replace('stroke="currentColor"', 'stroke="#17191E"')}</div><h3>Premium</h3><p class="s" style="text-align:center;margin-bottom:0">Werbefrei spielen und alles auswerten.</p></div>
     <div class="card pwl">
       <div>${chk}<p style="margin:0"><b>Keine Werbung</b><span>Das Banner unten verschwindet.</span></p></div>
-      <div>${chk}<p style="margin:0"><b>Rundenblock</b><span>Jede Runde nachlesen und nachträglich korrigieren.</span></p></div>
+      <div>${chk}<p style="margin:0"><b>Rundenblock</b><span>Jede Runde mit Ansage und Stichen nachlesen.</span></p></div>
       <div>${chk}<p style="margin:0"><b>Punkteverlauf</b><span>Diagramm und Punkte je Runde für alle Spieler.</span></p></div>
       <div>${chk}<p style="margin:0"><b>Trefferwerte</b><span>Trefferquote, Serien und Details zu jedem Spieler.</span></p></div>
     </div>
@@ -1857,7 +1865,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.10';
+const APP_VERSION = '1.3.11';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);

@@ -1570,5 +1570,148 @@ with sync_playwright() as p:
         ('Kachel zählt nur den ersten Sieger', ('new Set(vorn(hg)', 'new Set(vorn(hg).slice(0, 1)'), zeigt(None, 'Bo', None), stand14([g14(EBC, 2, 2), g14(['Bo', 'Eva', 'Cem'], 1)], '')), ('Bogen nennt nur den ersten', ('fuehrung(vorn(g))', 'fuehrung(vorn(g).slice(0, 1))'), zeigt([], None, ['Eva & Bo gleichauf']), stand14([], g14(EBC, 2, laeuft=True))),
         ('Zurück landet immer oben', ('window.scrollTo(0, z ? z.y : 0);\n  if (!z) return;', 'window.scrollTo(0, 0); return;'), hin_und_zurueck(True, [40]), '{ history: reihe14(60) }')]
     for was, (x, y), tun, stand in ALT14: fall14('', tun, stand, html=seite.replace(x, y)); ok(seite.count(x) == 1 and bool(letzte13), f'WB-007, AK-12: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
+    # 15. Der Geber bleibt dieselbe Person, Premium wirbt nur mit Premium (WB-010)
+    # Tisch führt neben dem Bildschirm eine eigene Liste mit Personen (Farbe und Name). Der Geber ist darin eine Person, kein Platz.
+    BAU15 = """() => {
+      const farbe = e => e.querySelector('.av').style.background, name = e => e.lastChild.textContent;
+      window.tisch15 = () => ({ reihe: [...document.querySelectorAll('#app .prow')].map(e => [farbe(e), e.querySelector('input').value]), wahl: [...document.querySelectorAll('#app [data-act="dealer"]')].map(e => [farbe(e), name(e)]), an: [...document.querySelectorAll('#app [data-act="dealer"].on')].map(farbe) });
+      window.gibt15 = () => (document.querySelector('#app .gmeta .pill') || { textContent: '' }).textContent.replace(/\\s+/g, ' ').trim();
+      // Texte, die seitlich oder unten aus ihrer Karte ragen
+      window.ragt15 = (karte, s) => { const k = document.querySelector(karte).getBoundingClientRect(), b = document.createRange(); return [...document.querySelectorAll(s)].filter(e => { b.selectNodeContents(e); return [...b.getClientRects()].some(r => r.left < k.left || r.right > k.right || r.bottom > k.bottom); }).map(e => e.textContent); };
+    }"""
+    MAX15 = {'classic': 10, 'jubi': 10, 'junior': 6, 'extreme': 5}
+    class Tisch:
+        def __init__(s, pg, namen=NAMEN[:4], geber=None):
+            s.pg = pg; s.f = []; pg.evaluate(BAU15); waehle(pg, 'Klassik', len(namen), namen=namen); s.ed = 'classic'
+            s.leute = [list(x) for x in pg.evaluate('tisch15().reihe')]; s.geber = s.leute[0]; s.pruef('zu Beginn')
+            if geber is not None: s.gibt(geber)
+        def wer(s): return s.leute.index(s.geber) if s.geber in s.leute else None
+        def pruef(s, was):
+            t = s.pg.evaluate('tisch15()'); wahl = [[f, n or f'Spieler {i + 1}'] for i, (f, n) in enumerate(s.leute)]
+            for ist, soll, w in [(t['reihe'], s.leute, 'Mitspieler'), (t['wahl'], wahl, 'Auswahl'), (t['an'], [s.geber[0]], 'Geber')]:
+                if ist != soll: s.f.append(f'{was}: {w} {ist} statt {soll}')
+        def hoch(s, i): tippe(s.pg, akt('pup', i=i)); s.leute[i - 1], s.leute[i] = s.leute[i], s.leute[i - 1]; s.pruef(f'Platz {i + 1} nach oben')
+        def weg(s, i):
+            tippe(s.pg, akt('pdel', i=i)); fort = s.leute.pop(i)
+            if fort is s.geber: s.geber = s.leute[i % len(s.leute)]  # es gibt die nächste Person, nach der letzten die erste
+            s.pruef(f'Platz {i + 1} entfernt')
+        def dazu(s, vorschlag=None):
+            """Neue Person über den Knopf oder die Vorschlagszeile. Die Farbe vergibt die App, sie muss frei sein, solange es freie gibt."""
+            tippe(s.pg, akt('padd') if vorschlag is None else akt('recent', v=vorschlag)); leer = next((p for p in s.leute if not p[1]), None)
+            if vorschlag and leer: leer[1] = vorschlag
+            else: s.leute.append([s.pg.evaluate('tisch15().reihe.pop()[0]'), vorschlag or ''])
+            s.pruef('jemand kommt dazu')
+        def gibt(s, i): tippe(s.pg, akt('dealer', i=i)); s.geber = s.leute[i]; s.pruef(f'Platz {i + 1} als Geber gewählt')
+        def version(s, ed):
+            tippe(s.pg, akt('ed', v=ed)); s.ed = ed; del s.leute[MAX15[ed]:]
+            if not any(p is s.geber for p in s.leute): s.geber = s.leute[0]
+            s.pruef(f'Spielversion {ed}')
+        def heisst(s, i, name): tippe(s.pg, f'[data-name="{i}"]'); s.pg.keyboard.press('Control+A'); s.pg.keyboard.press('Delete'); s.pg.keyboard.type(name); s.leute[i][1] = name; s.pruef(f'Platz {i + 1} umbenannt')
+        def spiele(s, art='Klassik', runden=2, pm=False, saat=50):
+            """Starten und auf der Rundenseite nachsehen: Reihenfolge, Marke „Geber“, Punkte, jede Runde gibt die nächste Person"""
+            p = Partie(s.pg, art, len(s.leute), pm, next(i for i, x in enumerate(s.leute) if x is s.geber), saat); p.namen = [n or f'Spieler {i + 1}' for i, (_, n) in enumerate(s.leute)]; schalte(s.pg, akt('toggle', k='plusMinus'), pm) if not p.extreme and art != 'Junior' else None
+            tippe(s.pg, akt('start'))
+            for _ in range(runden):
+                if not p.extreme: s.f.append(soll13(s.pg.evaluate('gibt15()').endswith(p.namen[p.geber(p.r)] + ' gibt'), True, f'Runde {p.r}: oben steht „{s.pg.evaluate("gibt15()")}“'))
+                p.runde()
+            s.f += p.f; return p
+    def tisch(was, tun, stand='{}', **o):
+        """Ein Ablauf beim Anlegen. tun bekommt die Seite und gibt die Fehler zurück."""
+        fall13(was, tun, stand, 1, **o)
+    def ab15(*schritte, **o):
+        """Clara gibt, dann die Schritte (Name, Werte). Am Ende steht der Geber fest da."""
+        def tun(a):
+            t = Tisch(a, o.get('namen', NAMEN[:4]), o.get('geber', 2))
+            for name, *werte in schritte: getattr(t, name)(*werte)
+            yield from t.f
+            if 'ende' in o: yield soll13(a.evaluate("[...document.querySelectorAll('#app [data-act=\"dealer\"].on')].map(e => e.lastChild.textContent)"), [o['ende']], 'markiert')
+        return tun
+    # AK-1 bis AK-4
+    for i in (0, 1, 3): tisch(f'WB-010, AK-1: Clara gibt, {NAMEN[i]} wird entfernt', ab15(('weg', i), ende='Clara'))
+    for i in (1, 2, 3): tisch(f'WB-010, AK-2: Clara gibt, {NAMEN[i]} rückt nach oben', ab15(('hoch', i), ende='Clara'))
+    tisch('WB-010, AK-2: Clara gibt und rückt bis ganz nach oben, danach die anderen an ihr vorbei', ab15(('hoch', 2), ('hoch', 1), ('hoch', 1), ('hoch', 3), ('hoch', 2), ('hoch', 1), ende='Clara'))
+    tisch('WB-010, AK-3: Clara gibt und wird entfernt', ab15(('weg', 2), ende='Dora')); tisch('WB-010, AK-3: Dora gibt und wird entfernt', ab15(('weg', 3), geber=3, ende='Anna'))
+    for i in (1, 2, 3): tisch(f'WB-010, AK-4: Kein Geber gewählt, {NAMEN[i]} rückt nach oben', ab15(('hoch', i), geber=None, ende='Anna'))
+    # AK-5: in jeder Spielversion umsortiert, entfernt, gestartet und gespielt
+    def gespielt(art, n, ed):
+        def tun(a):
+            t = Tisch(a, NAMEN[:n + 1], 2); t.hoch(3); t.weg(0); t.hoch(2); t.version(ed) if ed != 'classic' else None
+            if art in ('Einfarbig', 'Maximus'): tippe(a, akt('mode', v=ARTEN[art][1]))
+            if art in ('Verdeckter Tipp', 'Geheime Vorhersage'): tippe(a, akt('bidmode', v=ARTEN[art][2]))
+            t.pruef('vor dem Start'); t.spiele(art, 3); yield from t.f
+        return tun
+    for art, n in [('Klassik', 4), ('Klassik', 9), ('Verdeckter Tipp', 4), ('Geheime Vorhersage', 3), ('Einfarbig', 4), ('Maximus', 5), ('Jubiläum', 6), ('Junior', 5), ('Extrem', 4)]: tisch(f'WB-010, AK-5: Umsortiert, dann gespielt: {art} mit {n} Spielern', gespielt(art, n, ARTEN[art][0]))
+    # AK-6: Haben alle anderen 0 angesagt, ist bei einer Karte die 1 nur in der Auswahl des Gebers gesperrt
+    def verboten(a):
+        t = Tisch(a, NAMEN[:4], 2); t.hoch(2); t.weg(3); t.dazu(); t.heisst(3, 'Emil'); t.hoch(3); schalte(a, akt('toggle', k='plusMinus'), True); tippe(a, akt('start')); yield from t.f; zu = []
+        for i in range(4):
+            tippe(a, akt('pad', ctx='live', i=i, f='bids')); zu += [t.leute[i][1]] if a.evaluate("document.querySelector('#layer [data-act=\"padset\"][data-v=\"1\"]').disabled") else []; tippe(a, '#layer ' + akt('padset', v=0))
+        yield soll13(zu, ['Clara'], 'die 1 ist gesperrt bei')
+        g = t.leute.index(t.geber); tippe(a, akt('inc', i=g)); yield soll13(a.evaluate('s => wert9(s)', '.val' + akt('pad', i=g)), 0, 'Plus beim Geber'); tippe(a, akt('inc', i=(g + 1) % 4)); yield soll13(a.evaluate('s => wert9(s)', '.val' + akt('pad', i=(g + 1) % 4)), 1, 'Plus bei der nächsten Person')
+    tisch('WB-010, AK-6: Nach dem Umsortieren ist die verbotene Zahl genau beim Geber gesperrt', verboten)
+    # AK-7: Extrem nimmt höchstens fünf, Junior sechs
+    for i in range(6): tisch(f'WB-010, AK-7: Sechs spielen, {NAMEN[i]} gibt, dann Extrem und zurück', ab15(('version', 'extreme'), ('version', 'classic'), namen=NAMEN[:6], geber=i, ende=NAMEN[i] if i < 5 else 'Anna'))
+    for i in (5, 6, 9): tisch(f'WB-010, AK-7: Zehn spielen, {NAMEN[i]} gibt, dann Jubiläum und Junior', ab15(('hoch', 9), ('hoch', 1), ('version', 'jubi'), ('version', 'junior'), namen=NAMEN[:10], geber=i))
+    # Randfälle
+    tisch('WB-010: Dreimal hintereinander entfernen, jedes Mal den Geber', ab15(('weg', 3), ('weg', 3), ('weg', 3), namen=NAMEN[:6], geber=3, ende='Anna'))
+    tisch('WB-010: Dreimal entfernen, mal davor, mal danach, mal den Geber', ab15(('weg', 0), ('weg', 4), ('weg', 2), namen=NAMEN[:6], geber=3, ende='Emil'))
+    tisch('WB-010: Gleiche Namen, der Geber behält seine Farbe', ab15(('hoch', 2), ('hoch', 1), ('weg', 1), ('hoch', 2), namen=['Anna', 'Anna', 'Anna', 'Dora'], geber=2))
+    tisch('WB-010: Leere Namen, „Spieler 3“ rückt nach oben und heißt „Spieler 2“', ab15(('hoch', 2), namen=[], geber=2, ende='Spieler 2'))
+    def drei_spieler(a): t = Tisch(a, [], 1); yield soll13(a.locator('#app ' + akt('pdel')).count(), 0, 'Entfernen gibt es nicht'); t.hoch(1); t.hoch(2); t.hoch(2); yield from t.f
+    tisch('WB-010: Drei Spieler, nur schieben', drei_spieler)
+    def benannt(a): t = Tisch(a, ['Anna', 'Ben'], 1); t.dazu('Zoe'); t.dazu('Yan'); t.heisst(1, 'Benno'); t.hoch(3); t.hoch(1); t.dazu(); t.heisst(0, ''); t.dazu('Vera'); yield from t.f; yield soll13([t.geber[1], len(t.leute)], ['Vera', 5], 'am Ende')
+    tisch('WB-010: Umbenennen, hinzufügen und Vorschlag antippen lassen die Markierung', benannt, "{ lastNames: ['Zoe', 'Yan', 'Vera'] }")
+    def nochmal(a):
+        t = Tisch(a, NAMEN[:4], 2); t.hoch(2); yield from t.f; t.spiele(runden=1); menue13(a, 'finishnow', 'dofinish'); tippe(a, '#app ' + akt('rematch')); yield soll13(a.evaluate('gibt15()').split(' ')[-2:], ['Ben', 'gibt'], 'Revanche: es gibt die nächste Person')
+        tippe(a, akt('home')); tippe(a, akt('newgame')); yield soll13(a.evaluate("[...document.querySelectorAll('#app [data-act=\"dealer\"]')].map(e => e.classList.contains('on'))"), [True, False, False], 'neues Spiel: der erste Platz gibt')
+    tisch('WB-010: Revanche und neues Spiel beginnen wie bisher', nochmal)
+    def nebenbei(a, z):
+        t = Tisch(a, NAMEN[:4], 2); t.hoch(2); z.evaluate("() => { store.theme = store.theme === 'dark' ? 'light' : 'dark'; save(); }"); warte13(a, 'store.theme === "light"'); t.pruef('nach der Änderung im anderen Fenster'); t.weg(0); t.hoch(2); yield from t.f
+    fall13('WB-010: Ein zweites Fenster ändert etwas, Reihenfolge und Geber bleiben', nebenbei, '{}', 2)
+    def zufaellig(saat):
+        def tun(a):
+            z = Zufall(saat); t = Tisch(a, NAMEN[:5], z.bis(4))
+            for k in range(45):
+                n = len(t.leute); w = z.bis(11)
+                if w < 5: t.hoch(1 + z.bis(n - 2))
+                elif w < 8 and n > 3: t.weg(z.bis(n - 1))
+                elif w < 10 and n < MAX15[t.ed]: t.dazu(); t.heisst(n, f'P{k}')
+                elif w == 10: t.gibt(z.bis(n - 1))
+                else: t.version(list(MAX15)[z.bis(3)])
+                if t.f: yield f'Schritt {k + 1}: ' + t.f[0]; return
+        return tun
+    for saat in (1, 2, 3): tisch(f'WB-010: 45 zufällige Schritte beim Anlegen, Folge {saat}', zufaellig(saat), breite=390 if saat < 3 else 320, thema='dark' if saat < 3 else 'light')
+    # AK-8: Ohne Premium verspricht nichts das Korrigieren
+    BLOCK15, FENSTER15 = 'Alle Runden mit Ansage und Stichen nachlesen und korrigieren.', 'Jede Runde nachlesen und nachträglich korrigieren.'
+    def werbung15(a, foto=False):
+        a.evaluate(BAU15); tippe(a, akt('tab', v='table')); tippe(a, akt('stattab', v='block'))
+        def schau15(karte, alt, wo):
+            t = a.locator(karte).text_content(); zeile = a.evaluate("([k, a]) => [...document.querySelectorAll(k + ' span')].map(e => e.textContent).find(x => /Runde/.test(x)) || ''", [karte, alt]); w = re.findall(r'(?i)\S*(?:korrig|korrek|änder|bearbeit)\S*', t)
+            return [soll13(w, [], f'{wo} verspricht'), soll13([x in zeile for x in ('Runde', 'Ansage', 'Stichen', 'nachlesen')], [True] * 4, f'{wo} beschreibt „{zeile}“'), soll13(len(zeile) <= len(alt), True, f'{wo}: Satz ist nicht länger als der alte')]
+        yield from schau15('#app .lockw', BLOCK15, 'das gesperrte Feld'); yield soll13(a.evaluate("ragt15('#app .lockb', '#app .lockb > span, #app .lockb > b')"), [], 'ragt aus dem Feld'); yield '' if lesbar12(a, 'Block gesperrt') else 'Feld nicht lesbar'
+        if foto and BILDER: a.screenshot(path=str(BILDER / f'wb010_{a.evaluate("store.theme")}_{a.viewport_size["width"]}_block.png'))
+        tippe(a, '#app .lockb'); yield from schau15('#layer .pwl', FENSTER15, 'das Premium-Fenster'); yield soll13(a.evaluate("ragt15('#layer .pwl', '#layer .pwl span, #layer .pwl b')"), [], 'ragt aus der Karte'); yield '' if lesbar12(a, 'Premium') else 'Fenster nicht lesbar'
+        if foto and BILDER: a.evaluate("() => document.querySelector('#layer .sh').scrollTo(0, 0)"); a.screenshot(path=str(BILDER / f'wb010_{a.evaluate("store.theme")}_{a.viewport_size["width"]}_premium.png'))
+    for th in ('dark', 'light'):
+        for br in (390, 320):
+            tisch(f'WB-010, AK-8: Premium verspricht kein Korrigieren, {br} px, {th}', lambda a: werbung15(a, True), "{ game: partie(1, { laeuft: true, runden: 3 }) }", breite=br, thema=th)
+    def mit_premium(a): p = Partie(a, 'Klassik', 3, saat=62); p.lege_an(); p.spiele(2); p.zum_block(); yield soll13('antippen zum Bearbeiten' in a.locator('#app').inner_text(), True, 'der Hinweis unter dem Block'); yield from p.f
+    tisch('WB-010: Mit Premium steht unter dem Block weiter, dass man Runden antippen kann', mit_premium)
+    # AK-9: Korrigieren über das Menü geht ohne Premium
+    def ohne_premium(a):
+        p = Partie(a, 'Klassik', 4, erster=2, saat=61); p.lege_an(); p.spiele(3); yield soll13(a.evaluate('[isPremium(), !!store.premiumTest]'), [False, False], 'Premium'); p.korrigiere(2, tr([1, 0, 0, 1], [1, 0, 1, 0]), 'menü'); yield soll13([a.locator('.pw').count(), a.locator('.lockb').count(), a.evaluate('isPremium()')], [0, 0, False], 'ohne Premium-Fenster'); p.runde(); yield from p.f
+    tisch('WB-010, AK-9: Runde ohne Premium im Menü korrigiert, alles neu gerechnet', ohne_premium)
+    # Bilder für die Übergabe
+    if BILDER:
+        for th in ('dark', 'light'):
+            def fotos(a):
+                t = Tisch(a, NAMEN[:4], 2); foto = lambda n: (a.evaluate("() => scrollTo(0, document.querySelector('#app .prow').closest('.card').offsetTop - 60)"), a.wait_for_timeout(100), a.screenshot(path=str(BILDER / f'wb010_{th}_390_{n}.png')))
+                foto('1_vorher'); t.hoch(3); foto('2_geschoben'); t.weg(0); foto('3_entfernt'); yield from t.f
+            tisch(f'WB-010: Bilder, {th}', fotos, thema=th)
+    # AK-11: Gegenproben. Bleibt der Geber am Platz oder steht der alte Satz da, fällt es auf.
+    PLATZ15 = '((s, tun) => { tun(s.players); if (s.firstDealer >= s.players.length) s.firstDealer = 0; })('
+    ALT15 = [('Geber bleibt beim Schieben am Platz', "case 'pup': { const i = +d.i; reihe(", "case 'pup': { const i = +d.i; " + PLATZ15, ab15(('hoch', 3)), '{}'), ('Geber bleibt beim Entfernen am Platz', "case 'pdel': reihe(", "case 'pdel': " + PLATZ15, ab15(('weg', 0)), '{}'),
+        ('altes Versprechen im Block', 'Alle Runden mit Ansage und Stichen nachlesen.', BLOCK15, werbung15, "{ game: partie(1, { laeuft: true, runden: 3 }) }"), ('altes Versprechen im Premium-Fenster', 'Jede Runde mit Ansage und Stichen nachlesen.', FENSTER15, werbung15, "{ game: partie(1, { laeuft: true, runden: 3 }) }")]
+    for was, x, y, tun, stand in ALT15: tisch('', tun, stand, html=seite.replace(x, y)); ok(seite.count(x) == 1 and bool(letzte13) and 'abgebrochen' not in letzte13[0], f'WB-010, AK-11: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
