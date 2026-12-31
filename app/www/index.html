@@ -18,12 +18,13 @@
 @font-face{font-family:'Jakarta';font-style:normal;font-weight:200 800;font-display:swap;src:url(fonts/plus-jakarta-sans-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 :root{
   --bg:#EFEDEA; --card:#FFFFFF; --soft:#F5F3F0; --line:#E4E0DA;
-  --ink:#1D2026; --ink2:#44484F; --muted:#8C8F96;
+  --ink:#1D2026; --ink2:#44484F; --muted:#61646B;
   --accent:#D0814B; --accent2:#DE9A6C; --accent-soft:#F8E6DA;
-  --ok:#3F8F63; --ok-soft:#E2EFE6; --bad:#C2493D; --bad-soft:#F7E1DC;
+  --ok:#2C7049; --ok-soft:#E2EFE6; --bad:#B03A2F; --bad-soft:#F7E1DC;
+  --ok-f:#3F8F63; --bad-f:#C2493D; /* Flächen: Balken, Punkte, Knöpfe. --ok und --bad sind Schrift */
   --r-xl:30px; --r-lg:24px; --r-md:18px; --r-sm:14px;
   --shadow:0 1px 2px rgba(20,22,26,.04),0 8px 24px rgba(20,22,26,.06);
-  --btn-bg:#1D2026; --btn-fg:#FFFFFF; --acc-fg:#A85C2A; --banner-fg:#8A4A1F; --nil:#C5C2BC;
+  --btn-bg:#1D2026; --btn-fg:#FFFFFF; --acc-fg:#934E1E; --banner-fg:#8A4A1F; --nil:#666970;
   --g-future:#E3DFD9; --g-done1:#D0814B; --g-done2:#DE9A6C; --g-cur:#F0C7A8; --grid:#D8D4CE;
   --knob:#FFFFFF; --grab:#D2CEC7; --overlay:rgba(20,22,26,.45); --input-focus:#ECE9E5;
   --full-bg:#1D2026; --full-muted:#A6A9B0; --full-pad:#2C3038; --fade0:rgba(239,237,234,0);
@@ -31,11 +32,12 @@
 }
 :root[data-theme="dark"]{
   --bg:#17191E; --card:#22252C; --soft:#2C3038; --line:#343944;
-  --ink:#F2EEE8; --ink2:#C9C4BC; --muted:#8C9099;
+  --ink:#F2EEE8; --ink2:#C9C4BC; --muted:#9A9EA7;
   --accent:#D98B56; --accent2:#E6A57A; --accent-soft:#3A2E2A;
   --ok:#6CC191; --ok-soft:#1E3530; --bad:#EE7F70; --bad-soft:#432A2C;
+  --ok-f:#6CC191; --bad-f:#EE7F70;
   --shadow:0 1px 2px rgba(0,0,0,.22),0 8px 24px rgba(0,0,0,.22);
-  --btn-bg:#D98B56; --btn-fg:#17191E; --acc-fg:#E6A57A; --banner-fg:#E6A57A; --nil:#4A4F5A;
+  --btn-bg:#D98B56; --btn-fg:#17191E; --acc-fg:#E6A57A; --banner-fg:#E6A57A; --nil:#969AA4;
   --g-future:#2E323B; --g-done1:#D98B56; --g-done2:#E6A57A; --g-cur:#6E4A35; --grid:#343944;
   --knob:#F2EEE8; --grab:#3E434E; --overlay:rgba(0,0,0,.55); --input-focus:#2E323B;
   --full-bg:#0F1013; --full-muted:#8C9099; --full-pad:#22252C; --fade0:rgba(23,25,30,0);
@@ -50,6 +52,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink);-webkit-user-select:non
 html,body,.sh,.tbls,textarea{touch-action:manipulation}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0}
 input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
+::placeholder{color:var(--muted);opacity:1}
 #app{max-width:460px;margin:0 auto;min-height:100vh;min-height:100dvh;position:relative;
   padding:calc(var(--safe-t) + 14px) 18px calc(var(--safe-b) + 120px)}
 .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
@@ -61,7 +64,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .lead{color:var(--muted);font-size:15px;margin:0 4px 22px}
 .card{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:16px}
 .sec{font-size:15px;font-weight:700;color:var(--ink);letter-spacing:-.2px;margin:26px 4px 10px;display:flex;justify-content:space-between;align-items:center}
-.sec a{color:var(--accent);font-weight:650;font-size:13.5px}
+.sec button{color:var(--acc-fg);font-weight:650;font-size:13.5px;letter-spacing:inherit;padding:14px 8px;margin:-14px -8px}
 .pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 13px;border-radius:999px;
   background:var(--card);font-size:13.5px;font-weight:600;color:var(--ink2);box-shadow:var(--shadow)}
 .pill .dot{width:10px;height:10px;border-radius:50%}
@@ -72,7 +75,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .btn.light{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .btn.accent{background:var(--accent)}
 .btn.small{height:44px;font-size:15px;width:auto;padding:0 20px}
-.linkbtn{display:block;margin:12px auto 0;color:var(--muted);font-weight:600;font-size:14.5px;padding:8px}
+.linkbtn{display:block;margin:6px auto 0;color:var(--muted);font-weight:600;font-size:14.5px;min-height:46px;padding:0 12px}
 .hint{text-align:center;color:var(--muted);font-size:13.5px;margin:10px 0 0;min-height:18px}
 .hint.bad{color:var(--bad)}
 
@@ -84,7 +87,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .hero .mini{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
 .lst .it{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
 .lst .it:last-child{border-bottom:0}
-.lst .it .t{font-weight:650;font-size:15.5px}
+.lst .it .t{font-weight:650;font-size:15.5px;overflow-wrap:anywhere}
 .lst .it .s{font-size:13px;color:var(--muted);margin-top:2px}
 .lst .it .r{margin-left:auto;text-align:right;font-weight:700}
 .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14.5px}
@@ -105,7 +108,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .seg{display:flex;background:var(--card);border-radius:999px;padding:4px;box-shadow:var(--shadow)}
 .seg button{flex:1;height:40px;border-radius:999px;font-size:14px;font-weight:600;color:var(--ink2)}
 .seg button.on{background:var(--btn-bg);color:var(--btn-fg)}
-.prow{display:flex;align-items:center;gap:10px;padding:8px 0}
+.prow{display:flex;align-items:center;gap:12px;padding:8px 0}
 .prow+.prow{border-top:1px solid var(--line)}
 .prow input{flex:1;border:0;background:var(--soft);border-radius:var(--r-sm);height:44px;padding:0 14px;font-size:16px;outline:none;min-width:0}
 .prow input:focus{background:var(--input-focus)}
@@ -132,6 +135,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .sticky{position:fixed;left:0;right:0;bottom:0;padding:14px 18px calc(var(--safe-b) + 16px);
   background:linear-gradient(to top,var(--bg) 70%,var(--fade0));z-index:20}
 .sticky .in{max-width:424px;margin:0 auto}
+.luft{height:28px} /* Das Ende der Seite bleibt über dem festen Startknopf */
 .sum{text-align:center;color:var(--muted);font-size:13.5px;font-weight:600;margin-bottom:10px}
 
 /* Gauge */
@@ -159,7 +163,7 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .tag.bad{background:var(--bad-soft);color:var(--bad)}
 .tag.mid{background:var(--accent-soft);color:var(--acc-fg)}
 .tag.neu{background:var(--soft);color:var(--ink2)}
-.pl{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px;margin-bottom:8px;transition:box-shadow .2s}
+.pl{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:12px 12px 12px 14px;display:flex;align-items:center;gap:10px;margin-bottom:8px;transition:box-shadow .2s}
 .pl.cur{box-shadow:0 0 0 2px var(--accent),var(--shadow)}
 .pl .nm{flex:1;min-width:0}
 .pl .nm b{display:block;font-size:16px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -170,14 +174,16 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .pl .nm span.badge{color:var(--ink2)}
 .pl .nm span.badge.dl{color:var(--btn-fg)}
 .pl .nm span.badge.or{color:var(--acc-fg)}
-.pl .nm span.badge.no{background:var(--bad);color:#fff}
-.stp{display:flex;align-items:center;gap:4px;background:var(--soft);border-radius:999px;padding:4px;flex:none}
-.stp button{width:38px;height:38px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:21px;font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.stp button:active{transform:scale(.92)}
-.stp .val{min-width:40px;text-align:center;font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
+.pl .nm span.badge.no{background:var(--bad-f);color:var(--btn-fg)}
+.stp{display:flex;align-items:center;gap:5px;background:var(--soft);border-radius:999px;padding:4px;flex:none}
+.stp button:not(.val){width:38px;height:38px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:21px;font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.stp button:not(.val):active{transform:scale(.92)}
+.stp .val{min-width:42px;align-self:stretch;display:grid;place-items:center;position:relative;cursor:pointer;font-size:21px;font-weight:750;font-variant-numeric:tabular-nums}
+.stp .val:active{transform:none}
 .stp .val.nil{color:var(--nil)}
-.stp.sm button{width:32px;height:32px;font-size:18px}
-.stp.sm .val{min-width:30px;font-size:17px}
+.stp.sm{padding:4px 5px;gap:11px}
+.stp.sm button:not(.val){width:34px;height:34px;font-size:18px}
+.stp.sm .val{min-width:36px;font-size:17px}
 .bidchip{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:46px;height:46px;border-radius:14px;background:var(--soft);flex:none}
 .bidchip small{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.4px}
 .bidchip b{font-size:17px;font-weight:750;line-height:1}
@@ -186,18 +192,20 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .secbtn.done{background:var(--ok-soft);color:var(--ok)}
 .opt{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:4px 14px;margin:6px 0 10px}
 .banner{background:var(--accent-soft);color:var(--banner-fg);border-radius:var(--r-md);padding:12px 14px;font-size:14px;line-height:1.4;margin-bottom:10px;font-weight:500}
-.ex{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:10px}
-.ex .c{background:var(--soft);border-radius:14px;padding:8px 6px 6px;text-align:center}
-.ex .c small{display:block;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:6px}
-.ex .c .stp{background:transparent;padding:0;justify-content:center;gap:2px}
-.ex .c .stp button{width:30px;height:30px;font-size:17px}
-.ex .c .stp .val{min-width:22px;font-size:17px}
-.ex .c{min-width:0}
+.ex{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:8px}
+.ex .c{background:var(--soft);border-radius:14px;padding:4px 4px 5px;text-align:center;min-width:0}
+.ex .c small{display:block;font-size:11px;line-height:13px;font-weight:700;color:var(--muted)}
+.ex .c .stp{background:transparent;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:2px 4px}
+.ex .c .stp button:not(.val){grid-row:2;width:100%;height:36px;border-radius:999px;font-size:18px}
+.ex .c .stp .val{grid-area:1/1/2/3;min-width:0;height:22px;font-size:18px}
 .exw{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:12px 14px;margin-bottom:8px}
 .exw .hd{display:flex;align-items:center;gap:10px}
+.exw .nm{flex:1;min-width:0;font-size:12.5px;line-height:15px;color:var(--muted)}
+.exw .nm b{display:block;font-size:16px;line-height:20px;font-weight:650;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exw .nm .dr{display:block}
+.exw .nm .dr strong{font-size:13px;font-weight:700;color:var(--ink)}
 .mage{height:34px;padding:0 12px;border-radius:999px;background:var(--soft);font-size:13px;font-weight:650;color:var(--ink2);display:inline-flex;align-items:center;gap:6px}
 .mage.on{background:var(--btn-bg);color:var(--btn-fg)}
-.pen{margin-left:auto;font-size:20px;font-weight:750}
 
 /* Table */
 .tblw{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);overflow:hidden}
@@ -222,14 +230,18 @@ tfoot td{border-top:2px solid var(--ink);font-weight:800;font-size:17px;padding:
 .lg i{width:10px;height:10px;border-radius:50%}
 
 /* Ranking */
+.card.rkl{padding:4px 14px}
 .rk{display:flex;align-items:center;gap:12px;padding:11px 2px}
 .rk+.rk{border-top:1px solid var(--line)}
 .rk .pos{width:24px;font-weight:750;color:var(--muted);text-align:center}
-.rk .nm{flex:1;font-weight:650}
+.rk .nm{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:650} /* langer Name bricht um, sonst schiebt er den Punktestand aus der Karte (WB-006) */
 .rk .nm small{display:block;font-weight:500;color:var(--muted);font-size:12.5px;margin-top:1px}
-.rk .sc{font-weight:800;font-size:19px}
+.rk .sc{font-weight:800;font-size:19px;min-width:52px;text-align:right}
 .delta{font-weight:750;font-size:15px;min-width:52px;text-align:right}
 .delta.p{color:var(--ok)} .delta.m{color:var(--bad)}
+/* Auf schmalen Handys rückt die Zeile zusammen, damit „Schwarzmagier“ neben den Punkten Platz hat */
+@media (max-width:399px){.rk{gap:8px}.delta{min-width:44px}}
+@media (max-width:359px){.card.rkl{padding:4px 10px}.rk .pos{width:20px}.delta{min-width:38px}.rk .sc{min-width:42px}}
 
 /* Nav */
 /* Fester Bereich in voller Breite, undurchsichtig: Inhalt endet an der Oberkante, nichts scheint durch (WB-002) */
@@ -243,6 +255,7 @@ tfoot td{border-top:2px solid var(--ink);font-weight:800;font-size:17px;padding:
 .ov{position:fixed;inset:0;background:var(--overlay);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fade .18s}
 .sh{background:var(--bg);width:100%;max-width:460px;border-radius:30px 30px 0 0;padding:10px 18px calc(var(--safe-b) + 20px);max-height:92vh;overflow:auto}
 .sh .grab{width:40px;height:5px;border-radius:9px;background:var(--grab);margin:0 auto 14px}
+.sh h3,.full h2,.full .btn{overflow-wrap:anywhere} /* auch 16 breite Buchstaben bleiben im Fenster */
 .sh h3{font-size:22px;font-weight:750;letter-spacing:-.4px;margin:2px 4px 4px}
 .sh p.s{color:var(--muted);margin:0 4px 16px;font-size:14.5px;line-height:1.4}
 .pad{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
@@ -269,8 +282,8 @@ tfoot td{border-top:2px solid var(--ink);font-weight:800;font-size:17px;padding:
 .win .crown svg{width:30px;height:30px}
 .win .k{color:var(--muted);font-weight:600;font-size:14px}
 .win .v{font-size:32px;font-weight:800;letter-spacing:-.8px;margin:2px 0}
-.win .s{font-size:17px;font-weight:650;color:var(--accent)}
-td.lead{color:var(--accent)}
+.win .s{font-size:17px;font-weight:650;color:var(--acc-fg)}
+td.lead{color:var(--acc-fg)}
 .chk{fill:none}
 .stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
 .stat div{background:var(--soft);border-radius:16px;padding:10px 6px;text-align:center}
@@ -293,7 +306,7 @@ td.lead{color:var(--accent)}
 .lnm small{display:block;font-size:12.5px;font-weight:650;color:var(--muted)}
 .lnm b{display:block;font-size:20px;font-weight:800;letter-spacing:-.3px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .lsc{text-align:right}
-.lsc b{display:block;font-size:30px;font-weight:850;letter-spacing:-1px;color:var(--accent);line-height:1}
+.lsc b{display:block;font-size:30px;font-weight:850;letter-spacing:-1px;color:var(--acc-fg);line-height:1}
 .lsc small{font-size:11.5px;font-weight:700;color:var(--muted)}
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
 .kpis.card{margin-top:0;padding:10px}
@@ -304,7 +317,7 @@ td.lead{color:var(--accent)}
 .rrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 0}
 .rrow+.rrow{border-top:1px solid var(--line)}
 .rpos{width:22px;text-align:center;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
-.rpos.one{color:var(--accent)}
+.rpos.one{color:var(--acc-fg)}
 .rmid{flex:1;min-width:0;display:block}
 .rtop{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .rtop b{font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -335,17 +348,16 @@ td.lead{color:var(--accent)}
 .rbcols{display:flex;align-items:center;gap:3px;height:84px;background:linear-gradient(var(--line),var(--line)) center/100% 2px no-repeat}
 .rb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;position:relative}
 .rb i{display:block;width:100%;max-width:16px;border-radius:5px}
-.rb i.up{background:var(--ok);position:absolute;bottom:calc(50% + 1px);border-radius:5px 5px 2px 2px}
-.rb i.down{background:var(--bad);opacity:.85;position:absolute;top:calc(50% + 1px);border-radius:2px 2px 5px 5px}
+.rb i.up{background:var(--ok-f);position:absolute;bottom:calc(50% + 1px);border-radius:5px 5px 2px 2px}
+.rb i.down{background:var(--bad-f);opacity:.85;position:absolute;top:calc(50% + 1px);border-radius:2px 2px 5px 5px}
 table.blk td .tot{font-size:15px}
 table.blk td .tot.nil{color:var(--nil)}
 table.blk td .sub{display:flex;align-items:center;justify-content:center;gap:4px;font-size:11px;font-weight:700;color:var(--muted);margin-top:2px}
 table.blk .dot{width:6px;height:6px;border-radius:50%;display:inline-block}
-table.blk .dot.ok{background:var(--ok)} table.blk .dot.bad{background:var(--bad)}
+table.blk .dot.ok{background:var(--ok-f)} table.blk .dot.bad{background:var(--bad-f)}
 table.blk tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--soft) 55%,var(--card))}
 table.blk tbody tr:nth-child(even) td.rn{background:color-mix(in srgb,var(--soft) 55%,var(--card))}
-table.blk tr.open td{opacity:.75}
-table.blk tfoot td.lead{color:var(--accent)}
+table.blk tfoot td.lead{color:var(--acc-fg)}
 
 /* Bewegung */
 :root{--e-out:cubic-bezier(.22,1,.36,1);--e-spring:cubic-bezier(.34,1.56,.64,1)}
@@ -363,8 +375,8 @@ button:active{transform:scale(.97)}
 @keyframes popin{from{opacity:0;transform:scale(.7)}}
 .val.bump-up{animation:bumpUp .34s var(--e-out)}
 .val.bump-down{animation:bumpDown .34s var(--e-out)}
-@keyframes bumpUp{0%{transform:translateY(55%);opacity:0;color:var(--accent)}60%{color:var(--accent)}}
-@keyframes bumpDown{0%{transform:translateY(-55%);opacity:0;color:var(--accent)}60%{color:var(--accent)}}
+@keyframes bumpUp{0%{transform:translateY(55%);opacity:0;color:var(--acc-fg)}60%{color:var(--acc-fg)}}
+@keyframes bumpDown{0%{transform:translateY(-55%);opacity:0;color:var(--acc-fg)}60%{color:var(--acc-fg)}}
 .stp{overflow:hidden}
 .gauge .sg{transform-box:fill-box;transform-origin:center}
 .gauge .sg.cur{animation:breathe 2.4s ease-in-out infinite}
@@ -433,15 +445,51 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .av.two{font-size:.82em}
 .stp{overflow:visible}
 .stp button{position:relative}
-.stp button::after{content:"";position:absolute;inset:-7px -3px}
-@keyframes bumpUp{0%{transform:translateY(35%) scale(.9);opacity:0;color:var(--accent)}60%{color:var(--accent)}}
-@keyframes bumpDown{0%{transform:translateY(-35%) scale(.9);opacity:0;color:var(--accent)}60%{color:var(--accent)}}
+/* Tippflächen ab 44 px, unsichtbar um den gezeichneten Knopf. Nebeneinander berühren sie sich, überlappen aber nie (WB-006) */
+.stp button::after,.mbtn::after,.sw::before,.pill[data-act]::after,.chip::after,.mage::after,.seg button::after,.lst .itm::after{content:"";position:absolute}
+.mbtn,.pill[data-act],.chip,.mage,.seg button,.lst .itm{position:relative}
+.stp button:not(.val)::after{inset:-7px -3px -7px -4px}
+.stp button:last-child::after{inset:-7px -4px -7px -3px}
+.stp .val::after{inset:-7px -2px}
+.stp.sm button:not(.val)::after{inset:-6px -6px -6px -5px}
+.stp.sm button:last-child::after{inset:-6px -5px -6px -6px}
+.stp.sm .val::after{inset:-6px -5px}
+.mbtn::after,.mage::after{inset:-6px}
+.sw::before,.pill[data-act]::after{inset:-7px 0}
+.chip::after{inset:-6px -2px}
+.seg button::after{inset:-4px 0}
+.lst .itm::after{inset:-6px 0}
+/* Extrem: Die Fläche der Zahl reicht über ihre Beschriftung, Minus und Plus teilen sich die halbe Karte darunter */
+.ex .c .stp .val::after{inset:-23px -7px -1px}
+.ex .c .stp button:not(.val)::after{inset:-1px -2px -10px -7px}
+.ex .c .stp button:last-child::after{inset:-1px -7px -10px -2px}
+/* Bis 359 px: Der Zähler rückt unter den Namen, wenn der Platz nicht reicht. In den Stichen immer */
+@media (max-width:359px){
+  .pl{flex-wrap:wrap}
+  .pl .nm{flex:1 1 auto}
+  .pl.tr .nm{flex:1 1 120px}
+  .pl .nm>span{width:0;min-width:100%}
+  .pl .stp,.pl .two2{margin-left:auto}
+  .exw .hd{flex-wrap:wrap}
+  .exw .nm{flex:1 1 150px}
+  .exw .mage{margin-left:auto}
+  .ex{margin-top:12px}
+  .gmeta{flex-wrap:wrap}
+  .sbar{gap:10px}
+  .tag{height:auto;min-height:28px;padding:4px 11px;line-height:1.25;text-align:center}
+  .ihint{flex-wrap:wrap}
+  .ihint .btn{order:1;margin-left:auto}
+  .chip{padding:0 12px}
+}
+@keyframes bumpUp{0%{transform:translateY(35%) scale(.9);opacity:0;color:var(--acc-fg)}60%{color:var(--acc-fg)}}
+@keyframes bumpDown{0%{transform:translateY(-35%) scale(.9);opacity:0;color:var(--acc-fg)}60%{color:var(--acc-fg)}}
 button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sticky{background:linear-gradient(to top,var(--bg) 84%,var(--fade0));padding-top:26px}
 .h1{background:linear-gradient(180deg,var(--ink),color-mix(in srgb,var(--ink) 72%,var(--accent)));-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
 .sbar .n,.lsc b,.kpis b,.rtop em,.stp .val,td .tot,tfoot td{font-variant-numeric:tabular-nums}
 .phase div{border-width:1px}
 .hint{font-size:13px}
+.btn+.hint{margin-top:20px} /* unter dem Schatten des Knopfs, dort wäre die Schrift zu blass (WB-006) */
 
 /* Werbung und Premium */
 :root{--ad:0px}
@@ -456,11 +504,18 @@ html.ads .sticky{padding-bottom:16px}
 .toast{bottom:calc(var(--safe-b) + 96px + var(--ad))}
 #adbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:70;height:calc(var(--ad) + var(--safe-b));padding:0 14px var(--safe-b);background:var(--card);border-top:1px solid var(--line);align-items:center;justify-content:center}
 html.ads #adbar{display:flex}
-#adbar .house{display:flex;align-items:center;gap:12px;width:100%;max-width:432px;text-align:left}
+#adbar .house{display:flex;align-items:center;gap:12px;width:100%;height:100%;max-width:432px;text-align:left}
 #adbar .adtag{font-size:9.5px;font-weight:800;letter-spacing:.5px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:2px 5px;flex:none}
 #adbar .adtx{flex:1;min-width:0;font-size:13px;line-height:1.3;color:var(--ink2)}
 #adbar .adtx b{display:block;color:var(--ink);font-size:13.5px}
 #adbar .adcta{flex:none;height:34px;padding:0 14px;border-radius:99px;background:var(--btn-bg);color:var(--btn-fg);font-weight:700;font-size:13px;display:inline-flex;align-items:center}
+@media (max-width:359px){
+  #adbar{padding-left:10px;padding-right:10px}
+  #adbar .house{gap:8px}
+  #adbar .adtx{font-size:11.5px;line-height:1.25}
+  #adbar .adtx b{font-size:12.5px;white-space:nowrap}
+  #adbar .adcta{padding:0 11px;font-size:12.5px}
+}
 .lockw{position:relative;border-radius:var(--r-lg);overflow:hidden;min-height:250px}
 .lockc{filter:blur(8px) saturate(.9);opacity:.75;pointer-events:none;max-height:440px;overflow:hidden;-webkit-user-select:none;user-select:none}
 .lockw::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,var(--bg) 100%);pointer-events:none}
@@ -490,7 +545,8 @@ html.ads #adbar{display:flex}
 .price b{font-size:30px;font-weight:800;letter-spacing:-1px}
 .price span{color:var(--muted);font-weight:650;font-size:14px}
 .legal{font-size:11.5px;color:var(--muted);line-height:1.45;margin:12px 6px 0;text-align:center}
-.legal a{color:var(--muted)}
+.legal a{color:var(--muted);display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:0 8px;text-decoration:underline}
+.legal .ll{display:flex;align-items:center;justify-content:center}
 @keyframes fade{from{opacity:0}to{opacity:1}}
 @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 @keyframes pop{0%{transform:scale(.9);opacity:0}100%{transform:none;opacity:1}}
@@ -799,7 +855,7 @@ function gauge(total, doneCount, cur, big, top, bottom, small) {
     <path d="M150 68 l3.2 8.8 8.8 3.2 -8.8 3.2 -3.2 8.8 -3.2 -8.8 -8.8 -3.2 8.8 -3.2z" style="fill:var(--accent)"/><circle cx="166" cy="70" r="1.8" style="fill:var(--accent2)"/><circle cx="135" cy="88" r="1.4" style="fill:var(--accent2)"/>
     <text x="150" y="112" text-anchor="middle" font-size="${small ? 16.5 : 14}" font-weight="600" style="fill:var(--muted)">${esc(top)}</text>
     <text class="gbig" x="150" y="160" text-anchor="middle" font-size="52" font-weight="800" style="fill:var(--ink)" letter-spacing="-2">${esc(big)}</text>
-    <text x="150" y="188" text-anchor="middle" font-size="${small ? 16.5 : 14.5}" font-weight="650" style="fill:var(--accent)">${esc(bottom)}</text>
+    <text x="150" y="188" text-anchor="middle" font-size="${small ? 16.5 : 14.5}" font-weight="650" style="fill:var(--acc-fg)">${esc(bottom)}</text>
   </svg></div>`;
 }
 
@@ -854,7 +910,7 @@ function homeHTML() {
     hs.forEach(hg => { const w = hg.players[ranking(hg)[0].i].name; wins[w] = (wins[w] || 0) + 1; });
     const top = Object.entries(wins).sort((a, b) => b[1] - a[1])[0];
     h += `<div class="hero"><div class="newcard"><span class="ico">${I.hat}</span><div><b>Neue Partie</b><small>Klassik, Jubiläum, Junior oder Extrem</small></div></div>
-      ${hs.length ? `<div class="kpis" style="margin:0 0 16px"><div><b>${hs.length}</b><small>Partien</small></div><div><b>${hs.reduce((a, hg) => a + hg.rounds.filter(x => x.done).length, 0)}</b><small>Runden</small></div><div><b style="font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px">${esc(top[0])}</b><small>Meiste Siege</small></div></div>` : ''}
+      ${hs.length ? `<div class="kpis" style="margin:0 0 16px"><div><b>${hs.length}</b><small>Partien</small></div><div><b>${hs.reduce((a, hg) => a + hg.rounds.filter(x => x.done).length, 0)}</b><small>Runden</small></div><div><b style="font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;max-width:calc(100vw - 210px)">${esc(top[0])}</b><small>Meiste Siege</small></div></div>` : ''}
       <button class="btn" data-act="newgame">Neues Spiel starten</button></div>`;
   }
   if (store.paused.length) {
@@ -866,7 +922,7 @@ function homeHTML() {
     }).join('') + `</div>`;
   }
   h += installHintHTML();
-  h += `<div class="sec">Letzte Spiele ${store.history.length ? '<a data-act="clearhist">Leeren</a>' : ''}</div>`;
+  h += `<div class="sec">Letzte Spiele ${store.history.length ? '<button data-act="clearhist">Leeren</button>' : ''}</div>`;
   if (!store.history.length) h += `<div class="card"><div class="empty">Abgeschlossene Spiele erscheinen hier.</div></div>`;
   else {
     h += `<div class="card lst" style="padding:4px 14px">` + store.history.slice(0, 25).map((hg, k) => {
@@ -927,12 +983,13 @@ function setupHTML() {
   }
   const err = setupError();
   const tr = err ? null : totalRounds(g);
-  h += `<div class="sticky"><div class="in"><div class="sum ${err ? 'hint bad' : ''}" style="${err ? 'color:var(--bad)' : ''}">${err || plural(tr, 'Runde', 'Runden') + ' · ' + n + ' Spieler · ' + (lowWins(s) ? 'wenigste Strafpunkte gewinnen' : 'meiste Punkte gewinnen')}</div>
+  h += `<div class="luft"></div><div class="sticky"><div class="in"><div class="sum ${err ? 'hint bad' : ''}" style="${err ? 'color:var(--bad)' : ''}">${err || plural(tr, 'Runde', 'Runden') + ' · ' + n + ' Spieler · ' + (lowWins(s) ? 'wenigste Strafpunkte gewinnen' : 'meiste Punkte gewinnen')}</div>
     <button class="btn" data-act="start" ${err ? 'disabled' : ''}>Spiel starten</button></div></div>`;
   return h;
 }
+const sw = (on, name, attr) => `<button class="sw ${on ? 'on' : ''}" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${name}" ${attr}></button>`;
 function tg(key, title, text) {
-  return `<div class="tg"><div class="tx"><b>${title}</b><span>${text}</span></div><button class="sw ${store.setup[key] ? 'on' : ''}" data-act="toggle" data-k="${key}" aria-label="${title}"></button></div>`;
+  return `<div class="tg"><div class="tx"><b>${title}</b><span>${text}</span></div>${sw(store.setup[key], title, `data-act="toggle" data-k="${key}"`)}</div>`;
 }
 function setupError() {
   const s = store.setup, e = EDITIONS[s.edition], n = s.players.length;
@@ -963,7 +1020,7 @@ function roundHTML(g) {
   if (isClassicLike(g)) {
     const t = rd.trump;
     const fixed = g.mode === 'maximus' || g.mode === 'einfarbig' || r === total - 1;
-    h += `<button class="pill" ${fixed ? '' : 'data-act="trump"'}><span class="dot" style="background:${t ? TRUMPS[t].c : 'conic-gradient(#3F6FB6 0 25%,#C4473F 0 50%,#3E8F68 0 75%,#D9A92E 0)'}"></span>${t ? TRUMPS[t].n : 'Trumpf wählen'}</button>`;
+    h += `<${fixed ? 'span' : 'button'} class="pill" ${fixed ? '' : 'data-act="trump"'}><span class="dot" style="background:${t ? TRUMPS[t].c : 'conic-gradient(#3F6FB6 0 25%,#C4473F 0 50%,#3E8F68 0 75%,#D9A92E 0)'}"></span>${t ? TRUMPS[t].n : 'Trumpf wählen'}</${fixed ? 'span' : 'button'}>`;
   }
   h += `</div>`;
   if (g.edition === 'extreme') return h + extremeRoundHTML(g, r, rd, 'live');
@@ -1006,7 +1063,7 @@ function roundHTML(g) {
     }
     const isDealer = i === d;
     const fb = isDealer && forb !== null && forb <= c ? `<span class="badge ${rd.bids[i] === forb ? 'no' : 'or'}">nicht ${forb}</span>` : '';
-    h += `<div class="pl ${nextBidder === i ? 'cur' : ''}">${av(p)}<div class="nm"><b>${esc(p.name)}</b>
+    h += `<div class="pl ${bidPhase ? '' : 'tr'} ${nextBidder === i ? 'cur' : ''}">${av(p)}<div class="nm"><b>${esc(p.name)}</b>
       <span>${bidPhase ? `<span class="badge">${k + 1}.</span>` : ''}${isDealer ? '<span class="badge dl">Geber</span>' : ''}${fb}<span>${num(tot[i])} Pkt.</span></span></div>${right}</div>`;
   });
 
@@ -1024,7 +1081,7 @@ function roundHTML(g) {
 function specialsHTML(g, rd, ctx) {
   let h = `<div class="sec" style="margin-top:18px">Sonderkarten</div><div class="opt">`;
   if (g.bomb) h += `<div class="tg"><div class="tx"><b>Bombe gespielt</b><span>Ein Stich zählt für niemanden. Auch einschalten, wenn der Vampir als Bombe gespielt wurde.</span></div>
-    <button class="sw ${rd.bomb ? 'on' : ''}" data-act="bomb" data-ctx="${ctx}"></button></div>`;
+    ${sw(rd.bomb, 'Bombe gespielt', `data-act="bomb" data-ctx="${ctx}"`)}</div>`;
   if (g.cloud) {
     h += `<div class="tg" style="display:block"><div class="tx"><b>Wolke</b><span>Wer hat den Wolken-Stich gewonnen? Lagen Wolke und Bombe im selben Stich, bleibt es bei Niemand.</span></div>
       <div class="chips" style="margin-top:10px"><button class="chip ${rd.cloud.p < 0 ? 'on' : ''}" data-act="cloudp" data-ctx="${ctx}" data-i="-1">Niemand</button>` +
@@ -1037,7 +1094,7 @@ function specialsHTML(g, rd, ctx) {
 
 function stepper(ctx, r, i, f, v, small) {
   return `<div class="stp ${small ? 'sm' : ''}"><button data-act="dec" data-ctx="${ctx}" data-r="${r}" data-i="${i}" data-f="${f}" aria-label="weniger">−</button>
-    <span class="val ${v === null ? 'nil' : ''}" data-act="pad" data-ctx="${ctx}" data-r="${r}" data-i="${i}" data-f="${f}">${v === null ? '·' : v}</span>
+    <button class="val ${v === null ? 'nil' : ''}" data-act="pad" data-ctx="${ctx}" data-r="${r}" data-i="${i}" data-f="${f}">${v === null ? '·' : v}</button>
     <button data-act="inc" data-ctx="${ctx}" data-r="${r}" data-i="${i}" data-f="${f}" aria-label="mehr">+</button></div>`;
 }
 
@@ -1050,13 +1107,11 @@ function extremeRoundHTML(g, r, rd, ctx) {
   g.players.forEach((p, i) => {
     const pen = roundScore(tmp, r, i);
     const mage = e.mage === i;
-    h += `<div class="exw"><div class="hd">${av(p)}<div class="nm" style="flex:1;min-width:0"><b style="font-size:16px">${esc(p.name)}</b>
-      <div style="font-size:12.5px;color:var(--muted);margin-top:2px">${num(tot[i])} Strafpunkte bisher</div></div>
+    h += `<div class="exw"><div class="hd">${av(p)}<div class="nm"><b>${esc(p.name)}</b><div>${num(tot[i])} Strafpunkte bisher</div>${mage ? '' : `<span class="dr">Diese Runde: <strong>${pen}</strong></span>`}</div>
       <button class="mage ${mage ? 'on' : ''}" data-act="mage" data-ctx="${ctx}" data-i="${i}">Schwarzmagier</button></div>
       ${mage ? `<div class="mageinfo"><span>Erhält keine Siegel. ${extremeBase(g, r)} Strafpunkte minus 1 je schwarzem Siegel der anderen.</span><b>${pen}</b></div>` : `<div class="ex"><div class="c"><small>Farbig ×2</small>${stepper(ctx, r, i, 'c', e.c[i], 1)}</div>
       <div class="c"><small>Schwarz ×3</small>${stepper(ctx, r, i, 'b', e.b[i], 1)}</div>
-      <div class="c"><small>Weiß ×4</small>${stepper(ctx, r, i, 'w', e.w[i], 1)}</div></div>`}
-      ${mage ? '' : `<div style="display:flex;justify-content:flex-end;margin-top:8px;font-size:13px;color:var(--muted);font-weight:600">Diese Runde: <b style="color:var(--ink);margin-left:6px">${pen}</b></div>`}</div>`;
+      <div class="c"><small>Weiß ×4</small>${stepper(ctx, r, i, 'w', e.w[i], 1)}</div></div>`}</div>`;
   });
   if (ctx === 'live') {
     const err = validateTricks(g, r, rd);
@@ -1307,7 +1362,7 @@ function renderLayer() {
     const pb = posOf(before), pa = posOf(after);
     const chev = up => `<svg viewBox="0 0 10 10" fill="currentColor"><path d="${up ? 'M5 2l4 5H1z' : 'M5 8L1 3h8z'}"/></svg>`;
     h = sheet(`<h3>Runde ${r + 1} gewertet</h3><p class="s">${last ? 'Das war die letzte Runde.' : 'Weiter geht es mit Runde ' + (r + 2) + '.'}</p>
-      <div class="card" style="padding:4px 14px">${rk.map(x => {
+      <div class="card rkl">${rk.map(x => {
         const p = g.players[x.i], d = roundScore(g, r, x.i), rd = g.rounds[r];
         let info;
         if (g.edition === 'extreme') info = rd.ex.mage === x.i ? 'Schwarzmagier' : d === 0 ? 'Keine Strafe' : 'Strafpunkte';
@@ -1318,7 +1373,7 @@ function renderLayer() {
         const good = lowWins(g) ? d === 0 : d > 0;
         const mv = r > 0 && pb[x.i] !== pa[x.i] ? `<span class="mv ${pa[x.i] < pb[x.i] ? 'up' : 'dn'}">${chev(pa[x.i] < pb[x.i])}${Math.abs(pb[x.i] - pa[x.i])}</span>` : '';
         return `<div class="rk"><div class="pos">${x.pos}</div>${av(p, 'sm')}<div class="nm">${esc(p.name)}${mv}<small>${info}</small></div>
-          <div class="delta ${good ? 'p' : d === 0 ? '' : 'm'}" data-count="${d}" data-fmt="${lowWins(g) ? 'plus' : 'signed'}" data-delay="250">${lowWins(g) ? '+' + d : fmt(d)}</div><div class="sc" style="min-width:52px;text-align:right" data-count="${x.score}" data-from="${before[x.i]}" data-delay="450">${num(x.score)}</div></div>`;
+          <div class="delta ${good ? 'p' : d === 0 ? '' : 'm'}" data-count="${d}" data-fmt="${lowWins(g) ? 'plus' : 'signed'}" data-delay="250">${lowWins(g) ? '+' + d : fmt(d)}</div><div class="sc" data-count="${x.score}" data-from="${before[x.i]}" data-delay="450">${num(x.score)}</div></div>`;
       }).join('')}</div>
       <div style="margin-top:16px"><button class="btn" data-act="next">${last ? 'Zum Endstand' : 'Nächste Runde'}</button></div>`, true);
   } else if (s.type === 'menu') {
@@ -1332,7 +1387,7 @@ function renderLayer() {
       <button class="mi danger" data-act="discard">${I.trash} Spiel verwerfen</button></div>`);
   } else if (s.type === 'confirm') {
     h = sheet(`<h3>${s.title}</h3><p class="s">${s.text}</p><div style="display:grid;gap:10px">
-      <button class="btn" style="background:var(--bad)" data-act="${s.yes}">${s.yesLabel}</button><button class="btn light" data-act="close">Abbrechen</button></div>`);
+      <button class="btn" style="background:var(--bad-f)" data-act="${s.yes}">${s.yesLabel}</button><button class="btn light" data-act="close">Abbrechen</button></div>`);
   } else if (s.type === 'trump') {
     const rd = g.rounds[g.current];
     h = sheet(`<h3>Trumpf</h3><p class="s">Nur zur Anzeige, für die Wertung nicht nötig. Bei einem aufgedeckten Zauberer wählt der Geber.</p>
@@ -1359,7 +1414,7 @@ function renderLayer() {
     const gg = store.game;
     h = sheet(`<h3>Feedback</h3><p class="s">Was ist dir aufgefallen? Die Nachricht geht über WhatsApp, Mail oder einen anderen Weg deiner Wahl an den Entwickler.</p>
       <div class="fb"><textarea id="fbtext" placeholder="Fehler, Wunsch oder Idee …" maxlength="2000">${esc(s.text || '')}</textarea></div>
-      ${gg ? `<div class="opt" style="margin-top:12px"><div class="tg"><div class="tx"><b>Spielstand anhängen</b><span>Hilft, einen Fehler genau nachzustellen. Enthält Namen und Punkte dieses Spiels.</span></div><button class="sw ${s.withGame ? 'on' : ''}" data-act="fbgame"></button></div></div>` : ''}
+      ${gg ? `<div class="opt" style="margin-top:12px"><div class="tg"><div class="tx"><b>Spielstand anhängen</b><span>Hilft, einen Fehler genau nachzustellen. Enthält Namen und Punkte dieses Spiels.</span></div>${sw(s.withGame, 'Spielstand anhängen', 'data-act="fbgame"')}</div></div>` : ''}
       <div style="margin-top:14px;display:grid;gap:10px"><button class="btn" data-act="fbsend">${I.share.replace('<svg', '<svg width="20" height="20"')} Senden</button><button class="btn light" data-act="close">Abbrechen</button></div>`, true);
   } else if (s.type === 'fbcopy') {
     h = sheet(`<h3>Text kopieren</h3><p class="s">Teilen ist hier nicht möglich. Markiere den Text und schick ihn per Nachricht.</p>
@@ -1397,7 +1452,7 @@ function editSheetHTML(g, s) {
     h += bidOrder(g, r).map(i => {
       const p = g.players[i];
       return `<div class="pl">${av(p, 'sm')}<div class="nm"><b style="font-size:15px">${esc(p.name)}</b></div>
-        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+        <div class="two2" style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
         <div style="display:flex;align-items:center;gap:6px"><small style="color:var(--muted);font-weight:700;font-size:11px">ANSAGE</small>${stepper('edit', r, i, 'bids', rd.bids[i], 1)}</div>
         <div style="display:flex;align-items:center;gap:6px"><small style="color:var(--muted);font-weight:700;font-size:11px">STICHE</small>${stepper('edit', r, i, 'tricks', rd.tricks[i], 1)}</div></div></div>`;
     }).join('');
@@ -1408,7 +1463,7 @@ function editSheetHTML(g, s) {
   err = err || validateTricks(g, r, rd);
   if (!err && warn) err = null;
   h += `<div style="margin-top:14px;display:grid;gap:8px"><button class="btn" data-act="saveedit" ${err ? 'disabled' : ''}>Speichern</button>
-    <p class="hint ${err ? 'bad' : ''}" style="margin:0">${err ? esc(err) : warn ? 'Hinweis: Die Ansagen ergeben genau die Stichzahl.' : ''}</p><button class="btn light" data-act="close">Abbrechen</button></div>`;
+    <p class="hint ${err ? 'bad' : ''}" style="margin:${err || warn ? 12 : 0}px 0 0">${err ? esc(err) : warn ? 'Hinweis: Die Ansagen ergeben genau die Stichzahl.' : ''}</p><button class="btn light" data-act="close">Abbrechen</button></div>`;
   return h;
 }
 
@@ -1652,8 +1707,8 @@ function paywallHTML() {
     <div class="price"><b>${esc(priceString)}</b><span>pro Jahr</span></div>
     <button class="btn" data-act="buy">Premium freischalten</button>
     <button class="linkbtn" data-act="restore">Käufe wiederherstellen</button>
-    ${native ? '' : `<button class="linkbtn" data-act="premtest" style="margin-top:0;color:var(--accent)">Testversion: Premium kostenlos ansehen</button>`}
-    <p class="legal">Jahresabo für ${esc(priceString)}. Es verlängert sich automatisch um ein Jahr, wenn es nicht mindestens 24 Stunden vor Ablauf gekündigt wird. Kündigen kannst du jederzeit in den Einstellungen deines Store-Kontos.<br><a href="${termsUrl()}" target="_blank" rel="noopener">Nutzungsbedingungen</a> · <a href="${legal('datenschutz.html')}" target="_blank" rel="noopener">Datenschutz</a></p>`;
+    ${native ? '' : `<button class="linkbtn" data-act="premtest" style="margin-top:0;color:var(--acc-fg)">Testversion: Premium kostenlos ansehen</button>`}
+    <p class="legal">Jahresabo für ${esc(priceString)}. Es verlängert sich automatisch um ein Jahr, wenn es nicht mindestens 24 Stunden vor Ablauf gekündigt wird. Kündigen kannst du jederzeit in den Einstellungen deines Store-Kontos.<span class="ll"><a href="${termsUrl()}" target="_blank" rel="noopener">Nutzungsbedingungen</a> · <a href="${legal('datenschutz.html')}" target="_blank" rel="noopener">Datenschutz</a></span></p>`;
 }
 function renderAdbar() {
   const bar = document.getElementById('adbar'); if (!bar) return;
@@ -1722,7 +1777,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.5';
+const APP_VERSION = '1.3.8';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
@@ -1750,7 +1805,7 @@ function installHintHTML() {
     : isIOS() ? 'Unten auf Teilen tippen, dann „Zum Home-Bildschirm“. So bleiben deine Spiele dauerhaft gespeichert.'
     : 'Im Browsermenü „App installieren“ wählen. So bleiben deine Spiele dauerhaft gespeichert.';
   return `<div class="ihint"><span class="ii">${I.lock}</span><div class="tx"><b>Als App installieren</b>${body}</div>
-    ${installPrompt ? `<button class="btn small" data-act="install" style="height:38px;padding:0 14px;font-size:14px">Installieren</button>` : ''}
+    ${installPrompt ? `<button class="btn small" data-act="install" style="padding:0 14px;font-size:14px">Installieren</button>` : ''}
     <button class="mbtn" data-act="hintoff" aria-label="Ausblenden">${I.x}</button></div>`;
 }
 async function doInstall() {
