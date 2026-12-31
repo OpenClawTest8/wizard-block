@@ -88,6 +88,8 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .lst .it{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line)}
 .lst .it:last-child{border-bottom:0}
 .lst .it .t{font-weight:650;font-size:15.5px;overflow-wrap:anywhere}
+.lst .it .r{flex:none}
+.lst .it>div>.t{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden} /* viele Sieger: zwei Zeilen, dann … */
 .lst .it .s{font-size:13px;color:var(--muted);margin-top:2px}
 .lst .it .r{margin-left:auto;text-align:right;font-weight:700}
 .empty{color:var(--muted);text-align:center;padding:22px 10px;font-size:14.5px}
@@ -315,10 +317,11 @@ td.lead{color:var(--acc-fg)}
 .lsc{text-align:right}
 .lsc b{display:block;font-size:30px;font-weight:850;letter-spacing:-1px;color:var(--acc-fg);line-height:1}
 .lsc small{font-size:11.5px;font-weight:700;color:var(--muted)}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px}
 .kpis.card{margin-top:0;padding:10px}
 .kpis div{background:var(--soft);border-radius:16px;padding:10px 6px;text-align:center}
 .kpis b{display:block;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums}
+.kpis b.wer{margin:0 -3px;font-size:min(15px,calc((100vw - 88px)*.05));line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} /* auf schmalen Geräten kleiner, damit „10 gleichauf“ in die Kachel passt */
 .kpis small{font-size:11px;color:var(--muted);font-weight:700}
 .rlist{padding:6px 14px}
 .rrow{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px 0}
@@ -682,6 +685,9 @@ function ranking(g) {
   let pos = 0, last = null;
   return idx.map((i, k) => { if (t[i] !== last) { pos = k + 1; last = t[i]; } return { i, score: t[i], pos }; });
 }
+// Alle auf Platz 1, bei Gleichstand mehrere. Siegerseite, „Letzte Spiele“, „Meiste Siege“ und der Bogen lesen sie hier.
+const vorn = g => ranking(g).filter(x => x.pos === 1).map(x => g.players[x.i]);
+const namen = ps => ps.map(p => p.name).join(' & ');
 function validateBids(g, r, rd) {
   if (g.bidMode && g.bidMode !== 'open' && rd.tipped && !rd.tipped.every(Boolean)) return 'Noch nicht alle haben getippt';
   if (!allSet(rd.bids)) return 'Noch nicht alle haben angesagt';
@@ -729,6 +735,7 @@ function save() {
 }
 
 /* Ist eine Partie vollständig? Geprüft wird beim Start der App und vor dem Einspielen einer Sicherung. */
+const HIST_KURZ = 25; // so viele davon zeigt die Startseite, bis jemand alle sehen will
 const HIST_MAX = 200; // so viele beendete Spiele hält der Verlauf, unterbrochene haben keine Grenze
 function gameOk(g, finished) {
   if (!g || typeof g !== 'object' || !Object.keys(EDITIONS).includes(g.edition)) return false;
@@ -856,13 +863,32 @@ const I = {
 const EDICON = { classic: I.hat, jubi: I.star, junior: I.kid, extreme: I.flame };
 
 /* ===== Gauge im Stil der Vorlage ===== */
-function gauge(total, doneCount, cur, big, top, bottom, small) {
+/* Texte mit wenig Platz: data-passt nennt die Fassungen von lang nach kurz, gezeigt wird die erste, die ganz hineinpasst.
+   In einer Zeichnung steht die Breite in data-platz, sonst zählt das Element. */
+const passt = (texte, platz) => texte.length > 1 ? ` data-passt="${esc(JSON.stringify(texte))}"${platz ? ` data-platz="${platz}"` : ''}` : '';
+function einpassen() {
+  document.querySelectorAll('#app [data-passt]').forEach(el => {
+    const r = document.createRange();
+    for (const text of JSON.parse(el.dataset.passt)) {
+      el.textContent = text; r.selectNodeContents(el);
+      if (el.dataset.platz ? el.getComputedTextLength() <= +el.dataset.platz : r.getBoundingClientRect().width <= el.getBoundingClientRect().width) break;
+    }
+  });
+}
+// Wer führt im laufenden Spiel? Ein langer Name wird gekürzt, „führt“ bleibt stehen.
+function fuehrung(ps) {
+  if (ps.length > 1) return [...(ps.length === 2 ? [namen(ps) + ' gleichauf'] : []), ps.length + ' gleichauf'];
+  const n = [...ps[0].name];
+  return n.map((_, k) => (k ? n.slice(0, n.length - k).join('').trimEnd() + '…' : ps[0].name) + ' führt');
+}
+function gauge(total, doneCount, cur, big, top, bottom, small) { // bottom: Text oder mehrere Fassungen
   const cx = 150, cy = 150, R = 112, sweep = 240, start = -120;
   const step = sweep / total;
   const arcLen = 2 * Math.PI * R * sweep / 360 / total;
   const w = Math.max(7, Math.min(total <= 6 ? 50 : 30, arcLen * (total <= 6 ? 0.62 : 0.74))), h = total > 14 ? 40 : 46;
   let s = '';
-  const arcs = total <= 8, sw = 20, gapDeg = (sw + 9) / R * 180 / Math.PI;
+  const arcs = total <= 8, sw = 20, unten = [].concat(bottom), innen = R - (arcs ? sw : h) / 2, platz = Math.floor(2 * (Math.sqrt(innen * innen - 42 * 42) - 8)); // frei zwischen den Balken auf Höhe des Texts
+  const gapDeg = (sw + 9) / R * 180 / Math.PI;
   for (let i = 0; i < total; i++) {
     if (arcs) {
       const a1 = (start + i * step + gapDeg / 2) * Math.PI / 180, a2 = (start + (i + 1) * step - gapDeg / 2) * Math.PI / 180;
@@ -885,7 +911,7 @@ function gauge(total, doneCount, cur, big, top, bottom, small) {
     <path d="M150 68 l3.2 8.8 8.8 3.2 -8.8 3.2 -3.2 8.8 -3.2 -8.8 -8.8 -3.2 8.8 -3.2z" style="fill:var(--accent)"/><circle cx="166" cy="70" r="1.8" style="fill:var(--accent2)"/><circle cx="135" cy="88" r="1.4" style="fill:var(--accent2)"/>
     <text x="150" y="112" text-anchor="middle" font-size="${small ? 16.5 : 14}" font-weight="600" style="fill:var(--muted)">${esc(top)}</text>
     <text class="gbig" x="150" y="160" text-anchor="middle" font-size="52" font-weight="800" style="fill:var(--ink)" letter-spacing="-2">${esc(big)}</text>
-    <text x="150" y="188" text-anchor="middle" font-size="${small ? 16.5 : 14.5}" font-weight="650" style="fill:var(--acc-fg)">${esc(bottom)}</text>
+    <text x="150" y="188" text-anchor="middle" font-size="${small ? 16.5 : 14.5}" font-weight="650" style="fill:var(--acc-fg)"${passt(unten, platz)}>${esc(unten[0])}</text>
   </svg></div>`;
 }
 
@@ -909,6 +935,7 @@ function renderApp() {
   else if (ui.screen === 'game' && store.game) app.innerHTML = gameHTML();
   else if (ui.screen === 'end') app.innerHTML = endHTML();
   else { ui.screen = 'home'; app.innerHTML = homeHTML(); }
+  einpassen();
   app.dataset.fx = (ui.fx || []).join(' ');
   stagger([...app.children]);
   app.querySelectorAll('.tabc').forEach(t => stagger([...t.children]));
@@ -930,17 +957,18 @@ function homeHTML() {
     const rk = ranking(g), lead = g.players[rk[0].i], done = g.rounds.filter(r => r.done).length;
     h += `<div class="hero"><div class="row"><div><div class="k">Laufendes Spiel</div>
       <div class="v">Runde ${g.current + 1} von ${totalRounds(g)}</div></div>${av(lead)}</div>
-      ${gauge(totalRounds(g), done, g.current, String(g.current + 1), gameName(g), done ? lead.name + ' führt' : 'Noch keine Wertung')}
+      ${gauge(totalRounds(g), done, g.current, String(g.current + 1), gameName(g), done ? fuehrung(vorn(g)) : 'Noch keine Wertung')}
       <div class="mini">${g.players.map(p => `<span class="pill"><span class="dot" style="background:${p.color}"></span>${esc(p.name)}</span>`).join('')}</div>
       <div style="margin-top:16px"><button class="btn" data-act="resume">Weiterspielen</button></div></div>
       <button class="btn light" data-act="newgame">Neues Spiel</button>
       ${g.rounds.some(x => x.done) || g.rounds[0].bids.some(b => b) ? '<p class="hint" style="margin-top:8px">Das laufende Spiel wird dabei pausiert, nicht gelöscht.</p>' : ''}`;
   } else {
-    const hs = store.history, wins = {};
-    hs.forEach(hg => { const w = hg.players[ranking(hg)[0].i].name; wins[w] = (wins[w] || 0) + 1; });
-    const top = Object.entries(wins).sort((a, b) => b[1] - a[1])[0];
+    const hs = store.history, siege = new Map();
+    hs.forEach(hg => new Set(vorn(hg).map(p => p.name)).forEach(n => siege.set(n, (siege.get(n) || 0) + 1))); // ein geteilter Sieg zählt für jeden
+    const meiste = Math.max(...siege.values()), top = [...siege.keys()].filter(n => siege.get(n) === meiste);
+    const wer = top.length > 1 ? [...(top.length === 2 ? [top.join(' & ')] : []), top.length + ' gleichauf'] : top;
     h += `<div class="hero"><div class="newcard"><span class="ico">${I.hat}</span><div><b>Neue Partie</b><small>Klassik, Jubiläum, Junior oder Extrem</small></div></div>
-      ${hs.length ? `<div class="kpis" style="margin:0 0 16px"><div><b>${hs.length}</b><small>Partien</small></div><div><b>${hs.reduce((a, hg) => a + hg.rounds.filter(x => x.done).length, 0)}</b><small>Runden</small></div><div><b style="font-size:15px;line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 4px;max-width:calc(100vw - 210px)">${esc(top[0])}</b><small>Meiste Siege</small></div></div>` : ''}
+      ${hs.length ? `<div class="kpis" style="margin:0 0 16px"><div><b>${hs.length}</b><small>Partien</small></div><div><b>${hs.reduce((a, hg) => a + hg.rounds.filter(x => x.done).length, 0)}</b><small>Runden</small></div><div><b class="wer"${passt(wer)}>${esc(wer[0])}</b><small>Meiste Siege</small></div></div>` : ''}
       <button class="btn" data-act="newgame">Neues Spiel starten</button></div>`;
   }
   if (store.paused.length) {
@@ -955,13 +983,15 @@ function homeHTML() {
   h += `<div class="sec">Letzte Spiele ${store.history.length ? '<button data-act="clearhist">Leeren</button>' : ''}</div>`;
   if (!store.history.length) h += `<div class="card"><div class="empty">Abgeschlossene Spiele erscheinen hier.</div></div>`;
   else {
-    h += `<div class="card lst" style="padding:4px 14px">` + store.history.slice(0, 25).map((hg, k) => {
-      const rk = ranking(hg), w = hg.players[rk[0].i];
+    const anz = store.history.length, mehr = anz > HIST_KURZ;
+    h += `<div class="card lst" style="padding:4px 14px">` + store.history.slice(0, ui.alle ? anz : HIST_KURZ).map((hg, k) => {
+      const rk = ranking(hg), erste = vorn(hg);
       const d = new Date(hg.finished || hg.created);
-      return `<button class="it" style="width:100%;text-align:left" data-act="viewhist" data-k="${k}">${av(w, 'sm')}
-        <div><div class="t">${esc(w.name)} gewinnt</div><div class="s">${gameName(hg)} · ${hg.players.length} Spieler · ${d.toLocaleDateString('de-DE')}</div></div>
+      return `<button class="it" style="width:100%;text-align:left" data-act="viewhist" data-k="${k}">${av(erste[0], 'sm')}
+        <div><div class="t">${esc(namen(erste))} ${erste.length > 1 ? 'gewinnen' : 'gewinnt'}</div><div class="s">${gameName(hg)} · ${hg.players.length} Spieler · ${d.toLocaleDateString('de-DE')}</div></div>
         <div class="r">${num(rk[0].score)}</div></button>`;
     }).join('') + `</div>`;
+    if (mehr) h += `<button class="btn light" style="margin-top:12px" data-act="${ui.alle ? 'weniger' : 'alle'}">${ui.alle ? 'Weniger anzeigen' : `Alle ${anz} Spiele anzeigen`}</button>`;
   }
   return h;
 }
@@ -1210,12 +1240,12 @@ function tableHTML(g) {
 function leaderCard(g, final) {
   const rk = ranking(g), first = rk[0], p = g.players[first.i], st = playerStats(g, first.i);
   const gap = rk[1] ? Math.abs(first.score - rk[1].score) : 0;
-  const tied = rk.filter(x => x.pos === 1).length > 1;
+  const erste = vorn(g), tied = erste.length > 1;
   const done = g.rounds.filter(x => x.done).length;
   const kpi3 = g.edition === 'extreme' ? ['Ohne Strafe', String(st.clean)] : ['Trefferquote', pct(st.rate)];
   return `<div class="lcard pop"><div class="lrow">
       <div class="lav" style="--pc:${p.color}">${av(p)}<span class="lbadge">${tied ? 'gleichauf' : final ? 'Sieger' : 'Platz 1'}</span></div>
-      <div class="lnm"><small>${final ? 'Endstand' : 'Führung'}</small><b>${esc(tied ? rk.filter(x => x.pos === 1).map(x => g.players[x.i].name).join(' & ') : p.name)}</b></div>
+      <div class="lnm"><small>${final ? 'Endstand' : 'Führung'}</small><b>${esc(namen(erste))}</b></div>
       <div class="lsc"><b data-count="${first.score}">${num(first.score)}</b><small>${lowWins(g) ? 'Strafpunkte' : 'Punkte'}</small></div></div>
     <div class="kpis"><div><b>${final ? done : done + '/' + totalRounds(g)}</b><small>Runden</small></div>
       <div><b>${tied ? 0 : gap}</b><small>Vorsprung</small></div><div><b class="${isPremium() ? '' : 'bl'}">${kpi3[1]}</b><small>${kpi3[0]}</small></div></div></div>`;
@@ -1562,6 +1592,20 @@ function startGame(base) {
   ui.screen = 'game'; ui.tab = 'round'; ui.sheet = null; ui.view = null; ui.fx = ['enter'];
   save(); render(); window.scrollTo(0, 0);
 }
+// Liegt ein Element nicht ganz im Bild (die Werbefläche zählt nicht dazu), kommt es in die Mitte
+function insBild(el) {
+  if (!el) return;
+  const r = el.getBoundingClientRect(), w = $('#adbar').getBoundingClientRect();
+  if (r.top < 0 || r.bottom > (w.height ? w.top : window.innerHeight)) el.scrollIntoView({ block: 'center' });
+}
+// Von der Endseite zur Startseite: aus einem alten Spiel an dieselbe Stelle der Liste, nach einem gerade beendeten nach oben
+function zurStart() {
+  const z = ui.zurueck; ui.zurueck = null; ui.view = null; ui.screen = 'home'; ui.fx = z ? [] : ['enter'];
+  save(); render(); window.scrollTo(0, z ? z.y : 0);
+  if (!z) return;
+  const h = store.history, da = g => !!g && kennung(g) === z.spiel; // ein anderes Fenster kann die Liste inzwischen verschoben haben
+  insBild(document.querySelector(`[data-act="viewhist"][data-k="${da(h[z.k]) ? z.k : h.findIndex(da)}"]`));
+}
 function finishGame() {
   const g = store.game;
   g.rounds = g.rounds.filter(r => r.done);
@@ -1569,7 +1613,7 @@ function finishGame() {
   store.history.unshift(JSON.parse(JSON.stringify(g)));
   const full = store.history.length > HIST_MAX;
   store.history = store.history.slice(0, HIST_MAX);
-  ui.view = g; store.game = null; ui.screen = 'end'; ui.sheet = null; ui.fx = ['enter', 'stat'];
+  ui.view = g; ui.zurueck = null; store.game = null; ui.screen = 'end'; ui.sheet = null; ui.fx = ['enter', 'stat'];
   save(); render(); window.scrollTo(0, 0);
   if (full) toast(`Der Verlauf hält ${HIST_MAX} Spiele, das älteste wurde entfernt`);
 }
@@ -1670,17 +1714,19 @@ document.addEventListener('click', e => {
     case 'dofinish': finishGame(); return;
     case 'discard': ui.sheet = { type: 'confirm', title: 'Spiel verwerfen?', text: 'Alle Eingaben dieses Spiels gehen verloren.', yes: 'dodiscard', yesLabel: 'Verwerfen' }; break;
     case 'dodiscard': store.game = null; ui.sheet = null; ui.screen = 'home'; save(); break;
-    case 'leaveend': ui.view = null; ui.screen = 'home'; break;
-    case 'viewhist': ui.view = store.history[+d.k]; ui.screen = 'end'; break;
+    case 'leaveend': zurStart(); return;
+    case 'viewhist': ui.view = store.history[+d.k]; ui.zurueck = { spiel: kennung(ui.view), k: +d.k, y: window.scrollY }; ui.screen = 'end'; break;
+    case 'alle': ui.alle = true; break;
+    case 'weniger': { const y = window.scrollY; ui.alle = false; render(); window.scrollTo(0, y); insBild($('[data-act="alle"]')); return; }
     case 'clearhist': ui.sheet = { type: 'confirm', title: 'Verlauf leeren?', text: 'Alle gespeicherten Spiele werden gelöscht.', yes: 'doclear', yesLabel: 'Leeren' }; break;
-    case 'doclear': store.history = []; ui.sheet = null; save(); break;
+    case 'doclear': store.history = []; ui.alle = false; ui.sheet = null; save(); break;
     case 'rematch': {
       const v = ui.view;
       const base = Object.assign({}, v, { players: v.players.map(p => ({ ...p })), firstDealer: (v.firstDealer + 1) % v.players.length });
       startGame(base); return;
     }
   }
-  const FX = { home: 'enter', resume: 'enter', gosetup: 'enter', leaveend: 'enter', viewhist: 'enter stat', confirmbids: 'phase', backbids: 'phase', stattab: 'tab stat' };
+  const FX = { home: 'enter', resume: 'enter', gosetup: 'enter', viewhist: 'enter stat', confirmbids: 'phase', backbids: 'phase', stattab: 'tab stat' };
   if (a === 'newgame' && !store.game) ui.fx = ['enter'];
   if (a === 'tab') ui.fx = d.v === 'table' ? ['tab', 'stat'] : ['tab'];
   if (FX[a]) ui.fx = FX[a].split(' ');
@@ -1689,7 +1735,7 @@ document.addEventListener('click', e => {
   if (a === 'pad' || a === 'pass' || a === 'passshow' || a === 'trump' || a === 'menu' || a === 'rules' || a === 'editround' || a === 'finishnow' || a === 'discard' || a === 'clearhist') { renderLayer(); return; }
   if (ui.sheet && ui.sheet.type === 'edit' && ['inc', 'dec', 'bomb', 'cloudp', 'cloudd', 'mage'].includes(a) && d.ctx === 'edit') { const y = $('.sh') ? $('.sh').scrollTop : 0; renderLayer(); if ($('.sh')) $('.sh').scrollTop = y; return; }
   const y = window.scrollY; render();
-  if (!['home', 'resume', 'gosetup', 'tab', 'leaveend', 'viewhist', 'newgame'].includes(a)) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  if (!['home', 'resume', 'gosetup', 'tab', 'viewhist', 'newgame'].includes(a)) window.scrollTo(0, y); else window.scrollTo(0, 0);
 });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -1811,7 +1857,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.9';
+const APP_VERSION = '1.3.10';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
@@ -2067,6 +2113,7 @@ document.addEventListener('visibilitychange', keepAwake);
 const appPlug = plug('App');
 if (appPlug) appPlug.addListener('backButton', () => {
   if (ui.sheet) { if (ui.sheet.type !== 'result') { ui.sheet = ui.sheet.parent || null; renderLayer(); } return; }
+  if (ui.screen === 'end') { zurStart(); return; } // wie das Haus oben
   if (ui.screen !== 'home') { ui.view = null; ui.screen = 'home'; render(); window.scrollTo(0, 0); return; }
   appPlug.exitApp();
 });
@@ -2076,6 +2123,9 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 applyAds(); initBilling();
 render();
+// Mit der richtigen Schrift und nach dem Drehen passt vielleicht eine andere Fassung
+if (document.fonts) { document.fonts.ready.then(einpassen); document.fonts.addEventListener('loadingdone', einpassen); }
+window.addEventListener('resize', einpassen);
 if (damaged) { save(); toast(plural(damaged, 'beschädigtes Spiel', 'beschädigte Spiele') + ' entfernt, alle anderen sind da'); }
 </script>
 </body>
