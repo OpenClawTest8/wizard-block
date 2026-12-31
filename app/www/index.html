@@ -193,6 +193,21 @@ input{font:inherit;color:inherit;-webkit-user-select:text;user-select:text}
 .secbtn{height:44px;padding:0 16px;border-radius:999px;background:var(--btn-bg);color:var(--btn-fg);font-weight:650;font-size:14px;flex:none}
 .secbtn.done{background:var(--ok-soft);color:var(--ok)}
 .opt{background:var(--card);border-radius:var(--r-lg);box-shadow:var(--shadow);padding:4px 14px;margin:6px 0 10px}
+/* Reihenfolge in Runde 1 (WB-012). Die Zeile über der Liste bleibt leer stehen, damit nach dem ersten Eintrag nichts springt */
+.uhint{height:18px;line-height:18px;margin:-1px 0 7px;text-align:center;white-space:nowrap;font-size:13.5px;color:var(--muted)}
+[data-zieh].zug{position:relative;z-index:5;cursor:grabbing;box-shadow:0 0 0 2px var(--accent),0 16px 36px rgba(0,0,0,.35)}
+[data-zieh].weicht{transition:transform .18s var(--e-out)}
+[data-zieh].setzt{position:relative;z-index:5;transition:transform .18s var(--e-out)}
+.ord{list-style:none;margin:0 0 14px;padding:4px 14px}
+.ordz{display:flex;align-items:center;gap:10px;min-height:60px;padding:8px 0;scroll-margin:8px 0 calc(var(--safe-b) + var(--ad) + 8px)}
+.ordz+.ordz{border-top:1px solid var(--line)}
+.ordz .nr{width:20px;flex:none;text-align:center;font-weight:750;color:var(--muted)}
+.ordz .nm{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;font-weight:650;overflow-wrap:anywhere}
+.ordz .leer,.ordz .mbtn{width:44px;height:44px;flex:none}
+.ordz .mbtn::after{inset:0}
+.ordz .mbtn.ab svg{transform:rotate(180deg)}
+.sh h3:focus{outline:none}
+.vorlesen{position:fixed;top:0;left:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Hinweis über der App, wenn das Speichern nicht geht (WB-009). Steht im Lauf der Seite und verdeckt nichts */
 #hinweis:not(:empty){max-width:460px;margin:0 auto;padding:calc(var(--safe-t) + 14px) 18px 0}
 #hinweis:not(:empty)+#app{padding-top:14px}
@@ -571,6 +586,7 @@ html.ads #adbar{display:flex}
 <div id="app"></div>
 <div id="layer"></div>
 <div id="adbar"></div>
+<div id="ansage" class="vorlesen" role="status"></div>
 <script>
 /* ===== CORE (Regeln und Wertung) ===== */
 const EDITIONS = {
@@ -615,6 +631,21 @@ function bidOrder(g, r) {
   const n = nP(g), d = dealerOf(g, r), o = [];
   for (let k = 1; k <= n; k++) o.push((d + k) % n);
   return o; // Geber sagt zuletzt an
+}
+/* Reihenfolge ändern, nur in Runde 1 und nur, bis etwas eingetragen ist (WB-012).
+   g.fest merkt sich den ersten Eintrag, denn eine bewusst gewählte 0 sieht aus wie keine. Spielen aus der Zeit davor fehlt es, dort zählt, was zu sehen ist. */
+function offen(g) {
+  const rd = g.rounds[0], e = rd.ex;
+  if (g.fest || g.current !== 0 || g.rounds.length > 1 || rd.done || rd.phase === 'tricks') return false;
+  if (g.edition === 'extreme') return !(e.mage >= 0) && ![...e.c, ...e.b, ...e.w].some(Boolean);
+  return !rd.bids.some(Boolean) && rd.tricks.every(t => t === null) && ((g.bidMode || 'open') === 'open' || !rd.bids.some((b, i) => isTipped(rd, i)));
+}
+const sitze = g => g.edition === 'extreme' ? g.players.map((p, i) => i) : bidOrder(g, 0); // wie die Rundenseite sie zeigt
+function umsetzen(g, von, nach) { // Plätze in der gezeigten Reihenfolge. Es gibt, wer unten steht, nur bei Extrem bleibt es dieselbe Person
+  const leute = sitze(g).map(i => g.players[i]);
+  leute.splice(nach, 0, ...leute.splice(von, 1));
+  if (g.edition === 'extreme') reihe(g, ps => ps.splice(0, ps.length, ...leute));
+  else bidOrder(g, 0).forEach((platz, k) => { g.players[platz] = leute[k]; });
 }
 function defaultTrump(g, r) {
   if (g.edition === 'extreme' || g.edition === 'junior') return null;
@@ -846,6 +877,7 @@ const I = {
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+  ud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4"/></svg>',
   cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="6" width="11" height="15" rx="2.5"/><path d="M9 3.5l9.2 2.4a2 2 0 011.4 2.5l-3 11.4"/></svg>',
   table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="4" width="17" height="16" rx="3"/><path d="M3.5 10h17M10 10v10"/></svg>',
   hat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 2.5l5 13H7z"/><path d="M3 18.5c3 2 15 2 18 0-2.5-1.6-15.5-1.6-18 0z"/><path d="M11 8.5l.6 1.4 1.4.2-1 1 .3 1.4-1.3-.7"/></svg>',
@@ -938,12 +970,13 @@ function countUp(el) {
 function render() { renderApp(); renderLayer(); }
 function renderApp() {
   const app = $('#app');
+  zugWeg(); // die Karten gibt es gleich nicht mehr
   if (ui.screen === 'home') app.innerHTML = homeHTML();
   else if (ui.screen === 'setup') app.innerHTML = setupHTML();
   else if (ui.screen === 'game' && store.game) app.innerHTML = gameHTML();
   else if (ui.screen === 'end') app.innerHTML = endHTML();
   else { ui.screen = 'home'; app.innerHTML = homeHTML(); }
-  einpassen();
+  einpassen(); greifbar(app);
   app.dataset.fx = (ui.fx || []).join(' ');
   stagger([...app.children]);
   app.querySelectorAll('.tabc').forEach(t => stagger([...t.children]));
@@ -1091,7 +1124,8 @@ function roundHTML(g) {
     h += `<${fixed ? 'span' : 'button'} class="pill" ${fixed ? '' : 'data-act="trump"'}><span class="dot" style="background:${t ? TRUMPS[t].c : 'conic-gradient(#3F6FB6 0 25%,#C4473F 0 50%,#3E8F68 0 75%,#D9A92E 0)'}"></span>${t ? TRUMPS[t].n : 'Trumpf wählen'}</${fixed ? 'span' : 'button'}>`;
   }
   h += `</div>`;
-  if (g.edition === 'extreme') return h + extremeRoundHTML(g, r, rd, 'live');
+  const frei = offen(g), satz = r ? '' : `<p class="uhint">${frei ? 'Zum Umsortieren Namen gedrückt halten' : ''}</p>`;
+  if (g.edition === 'extreme') return h + extremeRoundHTML(g, r, rd, 'live', frei, satz);
   if (g.hellsehen && r === 0) h += `<div class="banner">Hellsehen: Haltet eure Karte an die Stirn, ohne sie selbst anzusehen. Ab Runde 2 wird normal gespielt.</div>`;
 
   const bidPhase = rd.phase === 'bid';
@@ -1115,6 +1149,7 @@ function roundHTML(g) {
     h += `<div class="sbar"><div><div class="l">Stiche verteilt</div><div class="n">${st} <small>/ ${need}</small></div></div>${tag}</div>`;
   }
 
+  h += satz;
   const forb = bidPhase ? forbiddenBid(g, r, rd) : null;
   const nextBidder = undefined;
   const tot = totalsUpTo(g, r);
@@ -1131,7 +1166,7 @@ function roundHTML(g) {
     }
     const isDealer = i === d;
     const fb = isDealer && forb !== null && forb <= c ? `<span class="badge ${rd.bids[i] === forb ? 'no' : 'or'}">nicht ${forb}</span>` : '';
-    h += `<div class="pl ${bidPhase ? '' : 'tr'} ${nextBidder === i ? 'cur' : ''}">${av(p)}<div class="nm"><b>${esc(p.name)}</b>
+    h += `<div class="pl ${bidPhase ? '' : 'tr'} ${nextBidder === i ? 'cur' : ''}"${frei ? ' data-zieh' : ''}>${av(p)}<div class="nm"><b>${esc(p.name)}</b>
       <span>${bidPhase ? `<span class="badge">${k + 1}.</span>` : ''}${isDealer ? '<span class="badge dl">Geber</span>' : ''}${fb}<span>${num(tot[i])} Pkt.</span></span></div>${right}</div>`;
   });
 
@@ -1166,16 +1201,16 @@ function stepper(ctx, r, i, f, v, small) {
     <button data-act="inc" data-ctx="${ctx}" data-r="${r}" data-i="${i}" data-f="${f}" aria-label="mehr">+</button></div>`;
 }
 
-function extremeRoundHTML(g, r, rd, ctx) {
+function extremeRoundHTML(g, r, rd, ctx, frei, satz = '') {
   const e = rd.ex, bl = sum(e.b);
   let h = `<div class="sbar"><div><div class="l">Schwarze Siegel</div><div class="n">${bl} <small>/ 6</small></div></div>
-    <span class="tag neu">Schwarzmagier Grundwert ${extremeBase(g, r)}</span></div>`;
+    <span class="tag neu">Schwarzmagier Grundwert ${extremeBase(g, r)}</span></div>${satz}`;
   const tot = totalsUpTo(g, r);
   const tmp = Object.assign({}, g, { rounds: g.rounds.map((x, k) => k === r ? Object.assign({}, rd, { done: true }) : x) });
   g.players.forEach((p, i) => {
     const pen = roundScore(tmp, r, i);
     const mage = e.mage === i;
-    h += `<div class="exw"><div class="hd">${av(p)}<div class="nm"><b>${esc(p.name)}</b><div>${num(tot[i])} Strafpunkte bisher</div>${mage ? '' : `<span class="dr">Diese Runde: <strong>${pen}</strong></span>`}</div>
+    h += `<div class="exw"${frei ? ' data-zieh' : ''}><div class="hd">${av(p)}<div class="nm"><b>${esc(p.name)}</b><div>${num(tot[i])} Strafpunkte bisher</div>${mage ? '' : `<span class="dr">Diese Runde: <strong>${pen}</strong></span>`}</div>
       <button class="mage ${mage ? 'on' : ''}" data-act="mage" data-ctx="${ctx}" data-i="${i}">Schwarzmagier</button></div>
       ${mage ? `<div class="mageinfo"><span>Erhält keine Siegel. ${extremeBase(g, r)} Strafpunkte minus 1 je schwarzem Siegel der anderen.</span><b>${pen}</b></div>` : `<div class="ex"><div class="c"><small>Farbig ×2</small>${stepper(ctx, r, i, 'c', e.c[i], 1)}</div>
       <div class="c"><small>Schwarz ×3</small>${stepper(ctx, r, i, 'b', e.b[i], 1)}</div>
@@ -1450,9 +1485,12 @@ function renderLayer() {
       <button class="mi" data-act="rules">${I.book} Regeln und Wertung</button>
       <button class="mi" data-act="feedback">${I.msg} Feedback senden</button>
       <button class="mi" data-act="theme">${store.theme === 'dark' ? I.sun + ' Helles Design' : I.moon + ' Dunkles Design'}</button>
+      ${offen(g) ? `<button class="mi" data-act="ordnen">${I.ud} Reihenfolge ändern</button>` : ''}
       ${doneCnt ? `<button class="mi" data-act="pickround">${I.edit} Runde korrigieren</button>` : ''}
       ${doneCnt ? `<button class="mi" data-act="finishnow">${I.flag} Jetzt beenden und werten</button>` : ''}
       <button class="mi danger" data-act="discard">${I.trash} Spiel verwerfen</button></div>`);
+  } else if (s.type === 'ordnen') {
+    h = sheet(ordnenHTML(g), true);
   } else if (s.type === 'confirm') {
     h = sheet(`<h3>${s.title}</h3><p class="s">${s.text}</p><div style="display:grid;gap:10px">
       <button class="btn" style="background:var(--bad-f)" data-act="${s.yes}">${s.yesLabel}</button><button class="btn light" data-act="close">Abbrechen</button></div>`);
@@ -1564,11 +1602,105 @@ function rulesHTML() {
     <div style="margin-top:14px"><button class="btn light" data-act="close">Schließen</button></div>`;
 }
 
+/* ===== Reihenfolge ziehen (WB-012) =====
+   Nur Farbkreis und Name lassen sich greifen, und nur, solange das Spiel offen ist. Wer hält, hebt die Karte ab, wer vorher wischt, scrollt.
+   Gespeichert wird erst beim Loslassen. Jedes Neuzeichnen bricht ab, auch durch ein anderes Fenster. */
+const HALTEN = 450, WACKELN = 10; // Millisekunden, Pixel
+let zug = null; // der Finger oder die Maus auf einem Namen. Ohne karten wartet er noch, bis die Haltezeit um ist
+function greifbar(app) {
+  app.querySelectorAll('[data-zieh]').forEach((karte, k) => karte.querySelectorAll('.av, .nm').forEach(el => {
+    el.addEventListener('touchstart', e => { if (e.touches.length === 1) greife(k, e.touches[0]); }, { passive: true });
+    el.addEventListener('touchmove', e => {
+      if (zug && zug.karten) { if (!e.cancelable) { zugWeg(); return; } e.preventDefault(); } // sonst scrollt der Browser mit
+      bewege(e.touches[0]);
+    }, { passive: false });
+    el.addEventListener('touchend', e => { if (zug && zug.karten && e.cancelable) e.preventDefault(); legeAb(); }); // kein Tipp hinterher
+    el.addEventListener('touchcancel', zugWeg);
+    el.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.button === 0) greife(k, e, true); });
+    el.addEventListener('contextmenu', e => { if (zug) e.preventDefault(); });
+  }));
+}
+function greife(k, p, maus) {
+  zugWeg();
+  zug = { k, nach: k, maus, x: p.clientX, y: p.clientY, x0: p.clientX, y0: p.clientY, scroll: window.scrollY, breite: window.innerWidth, uhr: setTimeout(hebeAb, HALTEN) };
+}
+function bewege(p) {
+  if (!zug) return;
+  zug.x = p.clientX; zug.y = p.clientY;
+  if (!zug.karten && Math.hypot(zug.x - zug.x0, zug.y - zug.y0) > WACKELN) zugWeg();
+}
+function hebeAb() {
+  const karten = [...document.querySelectorAll('#app [data-zieh]')], z = zug;
+  if (!karten[z.k] || ui.sheet || Math.abs(window.scrollY - z.scroll) > WACKELN) { zugWeg(); return; }
+  z.karten = karten; z.oben = karten.map(c => c.offsetTop); z.hoch = karten.map(c => c.offsetHeight); z.luft = z.oben[1] - z.oben[0] - z.hoch[0];
+  z.blatt = karten[0].offsetParent.getBoundingClientRect().top + window.scrollY; // offsetTop zählt ab hier
+  karten.forEach((c, i) => { c.style.animation = 'none'; c.classList.remove('setzt'); c.classList.add(i === z.k ? 'zug' : 'weicht'); });
+  if (!navigator.userActivation || navigator.userActivation.hasBeenActive) tick(); // vorher lehnt der Browser das Vibrieren ab und meldet es
+  ziehe(); requestAnimationFrame(folge);
+}
+function ziehe() { // Karte an den Finger, die anderen machen Platz. Es gilt der Platz, dem die Karte am nächsten ist
+  const z = zug, n = z.karten.length, h = z.hoch[z.k], ende = z.oben[n - 1] + z.hoch[n - 1];
+  z.lage = Math.max(z.oben[0] - h / 2, Math.min(ende - h / 2, z.oben[z.k] + z.y + window.scrollY - z.y0 - z.scroll));
+  z.karten[z.k].style.transform = `translateY(${z.lage - z.oben[z.k]}px) scale(1.02)`;
+  let y = z.oben[0], weg = Infinity;
+  const andere = z.karten.map((c, i) => i).filter(i => i !== z.k);
+  for (let platz = 0; platz < n; platz++) {
+    if (Math.abs(z.lage - y) < weg) { weg = Math.abs(z.lage - y); z.nach = platz; }
+    if (platz < n - 1) y += z.hoch[andere[platz]] + z.luft;
+  }
+  y = z.oben[0];
+  andere.forEach((i, platz) => {
+    if (platz === z.nach) y += h + z.luft;
+    z.karten[i].style.transform = y === z.oben[i] ? '' : `translateY(${y - z.oben[i]}px)`; y += z.hoch[i] + z.luft;
+  });
+}
+function folge(t) { // je Bild: am Rand mitscrollen, höchstens bis die erste oder letzte Karte frei steht
+  const z = zug; if (!z || !z.karten) return;
+  const dt = Math.min(50, t - (z.t || t)), n = z.karten.length, oben = parseFloat(getComputedStyle($('#app')).paddingTop) - 6, unten = $('.nav').getBoundingClientRect().top - 8, rand = Math.min(90, (unten - oben) * .22);
+  z.t = t;
+  const hin = Math.max(0, z.blatt + z.oben[0] - oben), her = z.blatt + z.oben[n - 1] + z.hoch[n - 1] - unten, y = window.scrollY;
+  const auf = Math.min(1, (oben + rand - z.y) / rand), ab = Math.min(1, (z.y - unten + rand) / rand); // wie weit der Finger im Rand steht
+  let ziel = y;
+  if (auf > 0 && z.y < z.y0 - 4 && y > hin) ziel = Math.max(hin, y - Math.max(1, auf * dt * .9));
+  else if (ab > 0 && z.y > z.y0 + 4 && y < her) ziel = Math.min(her, y + Math.max(1, ab * dt * .9));
+  if (ziel !== y) window.scrollTo({ top: ziel, behavior: 'instant' });
+  ziehe(); requestAnimationFrame(folge);
+}
+function legeAb() {
+  const z = zug; if (!z || !z.karten) { zugWeg(); return; }
+  ziehe(); const lage = z.blatt + z.lage; zugWeg();
+  if (z.nach === z.k || abgleich(true) || !offen(store.game)) return; // ging es in einem anderen Fenster weiter, gilt der Stand von dort
+  umsetzen(store.game, z.k, z.nach); save(); const y = window.scrollY; render(); window.scrollTo(0, y);
+  const c = document.querySelectorAll('#app [data-zieh]')[z.nach]; // gleitet das letzte Stück an seinen Platz
+  c.style.transform = `translateY(${lage - window.scrollY - c.getBoundingClientRect().top}px)`; c.getBoundingClientRect(); c.classList.add('setzt'); c.style.transform = '';
+}
+function zugWeg() { // abbrechen oder aufräumen: Alle Karten liegen wieder, wo sie waren
+  if (!zug) return;
+  clearTimeout(zug.uhr);
+  (zug.karten || []).forEach(c => { c.classList.remove('zug', 'weicht'); c.style.transform = ''; });
+  zug = null;
+}
+document.addEventListener('touchstart', e => { if (e.touches.length > 1) zugWeg(); }, { capture: true, passive: true });
+document.addEventListener('pointermove', e => { if (zug && zug.maus) { if (e.buttons & 1) bewege(e); else zugWeg(); } });
+document.addEventListener('pointerup', () => { if (zug && zug.maus) legeAb(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) zugWeg(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') zugWeg(); });
+['blur', 'pagehide'].forEach(was => window.addEventListener(was, zugWeg));
+window.addEventListener('resize', () => { if (zug && window.innerWidth !== zug.breite) zugWeg(); });
+function ordnenHTML(g) { // dasselbe ohne Ziehen, für Tastatur und Vorleseprogramme
+  const leute = sitze(g), d = dealerOf(g, 0), n = leute.length;
+  const knopf = (act, k, wort) => `<button class="mbtn ${act === 'runter' ? 'ab' : ''}" data-act="${act}" data-k="${k}" aria-label="${wort}: ${esc(g.players[leute[k]].name)}">${I.up}</button>`;
+  return `<h3 tabindex="-1">Reihenfolge ändern</h3><p class="s">${g.edition === 'extreme' ? `${esc(g.players[d].name)} gibt zuerst, danach geht es in dieser Reihenfolge reihum.` : 'So sagt ihr an. Wer unten steht, gibt.'}</p>
+    <ol class="card ord">${leute.map((i, k) => `<li class="ordz"><span class="nr">${k + 1}</span>${av(g.players[i], 'sm')}<div class="nm">${esc(g.players[i].name)}${i === d ? '<span class="badge dl">Geber</span>' : ''}</div>
+      ${k ? knopf('hoch', k, 'Nach oben') : '<span class="leer"></span>'}${k < n - 1 ? knopf('runter', k, 'Nach unten') : '<span class="leer"></span>'}</li>`).join('')}</ol>
+    <button class="btn light" data-act="close">Schließen</button>`;
+}
+
 /* ===== Aktionen ===== */
 function setVal(ctx, r, i, f, v) {
   const g = store.game, rd = refRound(ctx, r);
   if (f === 'bids' || f === 'tricks') rd[f][i] = v; else rd.ex[f][i] = v;
-  if (ctx === 'live') save();
+  if (ctx === 'live') { g.fest = true; save(); }
 }
 function step(ctx, r, i, f, dir) {
   const g = store.game, rd = refRound(ctx, r);
@@ -1693,13 +1825,13 @@ document.addEventListener('click', e => {
     case 'padset': { const sh = ui.sheet; const rd0 = refRound(sh.ctx, sh.r), b0 = sh.f === 'bids' || sh.f === 'tricks' ? rd0[sh.f][sh.i] : rd0.ex[sh.f][sh.i]; setVal(sh.ctx, sh.r, sh.i, sh.f, +d.v); if (+d.v !== b0) ui.bump = { sel: `.val[data-ctx="${sh.ctx}"][data-r="${sh.r}"][data-i="${sh.i}"][data-f="${sh.f}"]`, dir: +d.v > (b0 || 0) ? 1 : -1 }; ui.sheet = sh.parent || null; break; }
     case 'pass': ui.sheet = { type: 'pass', i: +d.i, stage: 'hand' }; break;
     case 'passshow': ui.sheet.stage = 'pick'; break;
-    case 'passset': { const rd = g.rounds[g.current]; rd.bids[ui.sheet.i] = +d.v; if (!rd.tipped) rd.tipped = rd.bids.map(b => b !== null); rd.tipped[ui.sheet.i] = true; ui.sheet = null; save(); break; }
-    case 'confirmbids': { const rd = g.rounds[g.current]; const err = validateBids(g, g.current, rd); if (err && (g.bidMode === 'open' || !rd.bids.every((b, k) => isTipped(rd, k)))) return; rd.tricks = rd.tricks.map(t => t === null ? 0 : t); rd.phase = 'tricks'; save(); break; }
+    case 'passset': { const rd = g.rounds[g.current]; rd.bids[ui.sheet.i] = +d.v; if (!rd.tipped) rd.tipped = rd.bids.map(b => b !== null); rd.tipped[ui.sheet.i] = true; g.fest = true; ui.sheet = null; save(); break; }
+    case 'confirmbids': { const rd = g.rounds[g.current]; const err = validateBids(g, g.current, rd); if (err && (g.bidMode === 'open' || !rd.bids.every((b, k) => isTipped(rd, k)))) return; rd.tricks = rd.tricks.map(t => t === null ? 0 : t); rd.phase = 'tricks'; g.fest = true; save(); break; }
     case 'backbids': g.rounds[g.current].phase = 'bid'; save(); break;
     case 'bomb': { const rd = refRound(d.ctx, g.current); if (d.ctx === 'edit') ui.sheet.draft.bomb = !ui.sheet.draft.bomb; else { rd.bomb = !rd.bomb; save(); } break; }
     case 'cloudp': { const rd = d.ctx === 'edit' ? ui.sheet.draft : g.rounds[g.current]; rd.cloud.p = +d.i; if (d.ctx === 'live') save(); break; }
     case 'cloudd': { const rd = d.ctx === 'edit' ? ui.sheet.draft : g.rounds[g.current]; rd.cloud.d = +d.v; if (d.ctx === 'live') save(); break; }
-    case 'mage': { const rd = d.ctx === 'edit' ? ui.sheet.draft : g.rounds[g.current]; const i = +d.i; rd.ex.mage = rd.ex.mage === i ? -1 : i; if (rd.ex.mage === i) { rd.ex.c[i] = 0; rd.ex.w[i] = 0; rd.ex.b[i] = 0; } if (d.ctx === 'live') save(); break; }
+    case 'mage': { const rd = d.ctx === 'edit' ? ui.sheet.draft : g.rounds[g.current]; const i = +d.i; rd.ex.mage = rd.ex.mage === i ? -1 : i; if (rd.ex.mage === i) { rd.ex.c[i] = 0; rd.ex.w[i] = 0; rd.ex.b[i] = 0; } if (d.ctx === 'live') { g.fest = true; save(); } break; }
     case 'score': {
       const r = g.current, rd = g.rounds[r];
       if (validateTricks(g, r, rd)) return;
@@ -1715,6 +1847,15 @@ document.addEventListener('click', e => {
     case 'trump': ui.sheet = { type: 'trump' }; break;
     case 'settrump': g.rounds[g.current].trump = d.v || null; ui.sheet = null; save(); break;
     case 'menu': ui.sheet = { type: 'menu' }; break;
+    case 'ordnen': if (!offen(g)) break; ui.sheet = { type: 'ordnen' }; renderLayer(); $('#layer h3').focus({ preventScroll: true }); return;
+    case 'hoch': case 'runter': {
+      if (!offen(g)) break;
+      const von = +d.k, nach = von + (a === 'hoch' ? -1 : 1), wer = g.players[sitze(g)[von]], y = window.scrollY;
+      umsetzen(g, von, nach); save(); render(); window.scrollTo(0, y);
+      const z = document.querySelectorAll('#layer .ordz')[nach]; // der Fokus bleibt bei der Person, ganz oben und unten auf dem anderen Knopf
+      (z.querySelector(`[data-act="${a}"]`) || z.querySelector('button')).focus({ preventScroll: true }); z.scrollIntoView({ block: 'nearest' });
+      $('#ansage').textContent = `${wer.name}, Platz ${nach + 1} von ${nP(g)}`; return;
+    }
     case 'rules': ui.sheet = { type: 'rules' }; break;
     case 'close': ui.sheet = ui.sheet && ui.sheet.parent ? ui.sheet.parent : null; break;
     case 'editround': { const r = +d.r; ui.sheet = { type: 'edit', r, draft: JSON.parse(JSON.stringify(g.rounds[r])), vorher: JSON.stringify(g.rounds[r]) }; break; }
@@ -1908,7 +2049,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.12';
+const APP_VERSION = '1.3.13';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
@@ -1962,7 +2103,8 @@ function uebernimm(neu, tipp) {
     if (e) { if (JSON.stringify(g.rounds[e.r]) !== e.vorher) zu(`Runde ${e.r + 1} wurde ${wo} geändert. Es gilt der neue Stand, deine Korrektur ist geschlossen.`); }
     else if (s.type === 'result') { if (g.current !== s.r || !rd.done) ui.sheet = null; }
     else if (s.type === 'pass') { if (anders) zu(`Dieses Spiel wurde ${wo} geändert. Der verdeckte Tipp ist geschlossen.`); }
-    else if (s.type === 'pad' || s.type === 'trump') { if (anders && (g.current !== alt.game.current || rd.done || rd.phase !== rdAlt.phase)) zu(`Dieses Spiel wurde ${wo} geändert. Die Auswahl ist geschlossen.`); }
+    else if (s.type === 'pad' || s.type === 'trump') { if (anders && (g.current !== alt.game.current || rd.done || rd.phase !== rdAlt.phase || JSON.stringify(g.players) !== JSON.stringify(alt.game.players))) zu(`Dieses Spiel wurde ${wo} geändert. Die Auswahl ist geschlossen.`); }
+    else if (s.type === 'ordnen') { if (!offen(g)) zu(`Dieses Spiel wurde ${wo} geändert. Die Reihenfolge ist jetzt fest.`); }
     else if (s.type === 'confirm') {
       if (s.yes === 'dodelpaused') {
         const eins = JSON.stringify(alt.paused[s.k]), k = neu.paused.findIndex(x => JSON.stringify(x) === eins);
