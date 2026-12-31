@@ -835,7 +835,7 @@ with sync_playwright() as p:
             pg.evaluate(f"() => {{ store.paused = [partie(650, {{ ...{o}, laeuft: true }})]; seite10('home'); }}"); gut.append(schau(pg, f'{name}, Unterbrochen, {art}', ['Unterbrochen', f'{name} · Anna, Ben, Clara'], [ZEILE])); pg.evaluate('() => { store.paused = []; }')
             reihe(f'AK-3 und AK-5: {name}, {art}', gut)
         gut = []
-        for wo, muss, fenster in [('Einstellungen', 'Rechtliches', 'settings'), ('Premium-Fenster', 'Rundenblock Jede Runde nachlesen', 'paywall'), ('Regeln', 'Regeln und Wertung', 'rules')]: gut.append(schau(pg, f'{wo}, {art}', [muss], [HINWEIS] if fenster == 'settings' else (), f"() => {{ seite10('setup'); fenster10({{ type: '{fenster}' }}); }}"))
+        for wo, muss, fenster in [('Einstellungen', 'Rechtliches', 'settings'), ('Premium-Fenster', 'Rundenblock Jede Runde mit Ansage und Stichen nachlesen.', 'paywall'), ('Regeln', 'Regeln und Wertung', 'rules')]: gut.append(schau(pg, f'{wo}, {art}', [muss], [HINWEIS] if fenster == 'settings' else (), f"() => {{ seite10('setup'); fenster10({{ type: '{fenster}' }}); }}"))
         bild7(pg, f'wb005_regeln_{"light" if premium else "dark"}')
         for ed in ['classic', 'jubi', 'junior', 'extreme']:
             pg.evaluate("ed => { store.game = null; store.setup.edition = ed; fenster10({ type: 'rules' }); }", ed); gut.append(schau(pg, f'Regeln {ed}, {art}', ['Maximus:', 'Letzte Runde ohne Trumpf.']))
