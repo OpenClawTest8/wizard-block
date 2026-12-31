@@ -1679,6 +1679,7 @@ document.addEventListener('click', e => {
     case 'pickround': ui.sheet = { type: 'pickround' }; renderLayer(); return;
     case 'buy': buyPremium(); return;
     case 'restore': restorePremium(); return;
+    case 'werbewahl': werbeEinstellungen(); return;
     case 'premtest': store.premiumTest = !store.premiumTest; save(); ui.sheet = null; ui.fx = ['stat']; applyAds(); render(); toast(store.premiumTest ? 'Premium zum Testen aktiv' : 'Premium-Test beendet'); return;
     case 'theme': store.theme = store.theme === 'dark' ? 'light' : 'dark'; applyTheme(); if (ui.sheet && ui.sheet.type === 'menu') ui.sheet = null; break;
     case 'inc': case 'dec': {
@@ -1775,7 +1776,7 @@ const legal = page => (isNative() ? WEB_BASE : '') + page;
 const APPLE_EULA = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
 const termsUrl = () => nativeOS() === 'ios' ? APPLE_EULA : legal('nutzungsbedingungen.html');
 const manageUrl = () => nativeOS() === 'android' ? 'https://play.google.com/store/account/subscriptions' : 'https://apps.apple.com/account/subscriptions';
-let priceString = MONETIZE.priceFallback, rcPackage = null, rcReady = false, adShown = false, adsInit = false;
+let priceString = MONETIZE.priceFallback, rcPackage = null, rcReady = false, adShown = false;
 function locked(html, title, text) {
   if (isPremium()) return html;
   return `<div class="lockw"><div class="lockc" aria-hidden="true">${html}</div>
@@ -1801,25 +1802,67 @@ function renderAdbar() {
   const bar = document.getElementById('adbar'); if (!bar) return;
   bar.innerHTML = adShown ? '' : `<button class="house" data-act="paywall"><span class="adtag">ANZEIGE</span><span class="adtx"><b>Stichblock Premium</b>Werbefrei und volle Auswertung</span><span class="adcta">Entfernen</span></button>`;
 }
-async function applyAds() {
-  const want = !isPremium();
-  document.documentElement.classList.toggle('ads', want);
-  renderAdbar();
-  const A = isNative() && window.Capacitor.Plugins ? window.Capacitor.Plugins.AdMob : null;
-  if (!A) return;
-  try {
-    if (want && !adShown) {
-      if (!adsInit) {
-        adsInit = true;
-        await A.initialize({ initializeForTesting: MONETIZE.adTesting, maxAdContentRating: 'General', tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false });
-        try { A.addListener('bannerAdSizeChanged', sz => { if (sz && sz.height) document.documentElement.style.setProperty('--ad', Math.round(sz.height) + 'px'); }); } catch (e) {}
-        try { const c = await A.requestConsentInfo(); if (c && c.isConsentFormAvailable && c.status === 'REQUIRED') await A.showConsentForm(); } catch (e) {}
-        if (nativeOS() === 'ios') { try { const t = await A.trackingAuthorizationStatus(); if (t && t.status === 'notDetermined') await A.requestTrackingAuthorization(); } catch (e) {} }
-      }
-      await A.showBanner({ adId: nativeOS() === 'ios' ? MONETIZE.adIOS : MONETIZE.adAndroid, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: MONETIZE.adTesting });
-      adShown = true; renderAdbar();
-    } else if (!want && adShown) { await A.removeBanner(); adShown = false; document.documentElement.style.removeProperty('--ad'); }
-  } catch (e) { adShown = false; renderAdbar(); }
+/* Werbung von Google lädt erst, wenn sie laden darf (WB-011). Reihenfolge laut Google und Paket: Abfrage, Formular, auf dem iPhone die Tracking-Frage,
+   einmal initialize, dann das Banner. Es läuft immer nur ein Schritt. Nach jedem wird neu entschieden, denn inzwischen kann Premium aktiv sein.
+   Die Wahrheit über die Einwilligung liegt bei Google, hier steht nur die letzte Antwort, gespeichert wird sie nicht. */
+const adMob = () => isNative() && window.Capacitor.Plugins ? window.Capacitor.Plugins.AdMob : null;
+const ads = { info: {}, gefragt: false, formular: false, tracking: false, start: '', neu: false, pause: false, defekt: false, lauf: null };
+const darfWerben = () => ads.info.canRequestAds === true;
+const werbeWahl = () => !!adMob() && !isPremium() && ads.info.privacyOptionsRequirementStatus === 'REQUIRED';
+const ADS = {
+  abfrage: A => { ads.gefragt = true; return A.requestConsentInfo(); },
+  formular: A => { ads.formular = true; return A.showConsentForm(); },
+  tracking: async A => { ads.tracking = true; const t = await A.trackingAuthorizationStatus(); if (t && t.status === 'notDetermined' && !isPremium()) await A.requestTrackingAuthorization(); },
+  start: A => { ads.start = 'fehler'; return A.initialize({ initializeForTesting: MONETIZE.adTesting, maxAdContentRating: 'General', tagForChildDirectedTreatment: false, tagForUnderAgeOfConsent: false }); },
+  banner: A => { ads.neu = false; return A.showBanner({ adId: nativeOS() === 'ios' ? MONETIZE.adIOS : MONETIZE.adAndroid, adSize: 'ADAPTIVE_BANNER', position: 'BOTTOM_CENTER', margin: 0, isTesting: MONETIZE.adTesting }); },
+  weg: A => { ads.neu = false; ads.pause = true; return A.removeBanner(); },
+  pause: () => { ads.pause = false; return new Promise(f => setTimeout(f, 200)); } // Android räumt das alte Banner erst nach der Antwort weg, ein neues käme sonst zu früh und bliebe aus
+};
+function adsSchritt() { // der nächste Schritt, leer heißt: Es ist alles, wie es sein soll
+  if (isPremium()) return adShown ? 'weg' : '';
+  if (!ads.gefragt) return 'abfrage';
+  if (!ads.formular && ads.info.isConsentFormAvailable && ads.info.status === 'REQUIRED') return 'formular';
+  if (adShown) return !darfWerben() || ads.neu ? 'weg' : '';
+  if (!darfWerben()) return '';
+  if (!ads.tracking && nativeOS() === 'ios') return 'tracking';
+  if (!ads.start) return 'start';
+  if (ads.pause) return 'pause';
+  return ads.start === 'fertig' && !ads.defekt ? 'banner' : '';
+}
+async function adsWeiter() {
+  const A = adMob(), was = A && !ads.lauf ? adsSchritt() : '';
+  if (!was) return;
+  const lauf = ads.lauf = { was }; let gut = true, wert;
+  try { wert = await ADS[was](A); } catch (e) { gut = false; }
+  if (ads.lauf !== lauf) return; // überholt, siehe werbeEinstellungen
+  ads.lauf = null;
+  if (was === 'abfrage' && !gut) ads.info.canRequestAds = false; // ohne Antwort keine Werbung, der nächste Start fragt neu
+  if ((was === 'abfrage' || was === 'formular') && gut) Object.assign(ads.info, wert);
+  if (was === 'start' && gut) { ads.start = 'fertig'; adsHoeren(A); }
+  if (was === 'banner') { adShown = gut && !ads.defekt; if (!gut) ads.defekt = true; }
+  if (was === 'weg') adShown = false;
+  if (!adShown) document.documentElement.style.removeProperty('--ad');
+  renderAdbar(); adsWeiter();
+}
+function adsHoeren(A) {
+  const auf = (n, f) => { try { Promise.resolve(A.addListener(n, f)).catch(() => {}); } catch (e) {} };
+  auf('bannerAdSizeChanged', sz => { if (sz && sz.height && !isPremium()) document.documentElement.style.setProperty('--ad', Math.round(sz.height) + 'px'); });
+  auf('bannerAdFailedToLoad', () => { ads.defekt = true; adShown = false; document.documentElement.style.removeProperty('--ad'); renderAdbar(); }); // das Paket hat das Banner dann schon entfernt
+}
+function applyAds() {
+  document.documentElement.classList.toggle('ads', !isPremium());
+  renderAdbar(); ads.defekt = false; adsWeiter();
+}
+let wahlOffen = false;
+async function werbeEinstellungen() { // aus den Einstellungen: Einwilligung ändern oder widerrufen
+  if (wahlOffen || !werbeWahl()) return;
+  wahlOffen = true;
+  try { await adMob().showPrivacyOptionsForm(); }
+  catch (e) { toast('Gerade nicht verfügbar, bitte später erneut'); return; }
+  finally { wahlOffen = false; }
+  ads.gefragt = false; ads.neu = adShown || !!ads.lauf; // neu fragen, das Banner danach mit der neuen Wahl laden
+  if (ads.lauf && ads.lauf.was === 'formular') ads.lauf = null; // das erste Formular hat nie geantwortet, die neue Wahl gilt
+  applyAds();
 }
 function setPremium(v) {
   abgleich();
@@ -1865,7 +1908,7 @@ async function restorePremium() {
 }
 
 /* ===== Absicherung: Pausieren, Einstellungen, Feedback, Sicherung, Installation ===== */
-const APP_VERSION = '1.3.11';
+const APP_VERSION = '1.3.12';
 function pauseCurrent() {
   if (!store.game) return;
   store.paused.unshift(store.game);
@@ -1994,6 +2037,7 @@ function settingsHTML() {
       ${canHintInstall() ? `<button class="mi" data-act="install">${I.lock} Als App installieren</button>` : ''}</div>
     <div class="sec">Rechtliches</div><div class="menu">
       <a class="mi" href="${legal('datenschutz.html')}" target="_blank" rel="noopener">${I.lock} Datenschutz</a>
+      ${werbeWahl() ? `<button class="mi" data-act="werbewahl">${I.gear} Einstellungen für Werbung</button>` : ''}
       <a class="mi" href="${termsUrl()}" target="_blank" rel="noopener">${I.book} Nutzungsbedingungen</a>
       <a class="mi" href="${legal('support.html')}" target="_blank" rel="noopener">${I.msg} Hilfe und Kontakt</a>
       <a class="mi" href="${legal('impressum.html')}" target="_blank" rel="noopener">${I.flag} Impressum</a></div>

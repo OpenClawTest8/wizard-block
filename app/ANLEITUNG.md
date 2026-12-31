@@ -59,7 +59,7 @@ Die Quellbilder liegen in `assets/`. Nach einer Änderung `npm run assets` ausf�
 
 ## Vor der Store-Veröffentlichung klären
 - **Name:** Im App Store gibt es bereits eine App namens „WizardBlock“ (0,99 USD, anderer Entwickler). „Wizard Block“ scheidet deshalb als Store-Name aus. Andere Zähl-Apps weisen außerdem darauf hin, dass „Wizard“ eine eingetragene Marke von Wizard Cards International ist. Empfehlung: eigener Name ohne „Wizard“ (zum Beispiel „Stichblock“ oder „Trickbook“), im Untertitel „Punkteblock für Wizard“ und in der Beschreibung der Hinweis „inoffizielle Fan-App“. Vor dem Einreichen den Wunschnamen bei DPMA und EUIPO sowie in beiden Stores suchen.
-- **Datenschutzerklärung:** Beide Stores verlangen eine. Sie liegt fertig als `datenschutz.html` vor und ist unter dem Pages-Link erreichbar. Vor der Veröffentlichung musst du oben nur noch Name, Anschrift und E-Mail eintragen. Die App sammelt keine Daten und speichert nur lokal auf dem Gerät. Das muss auch so in den Datenschutzangaben stehen.
+- **Datenschutzerklärung:** Beide Stores verlangen eine. Sie liegt fertig als `datenschutz.html` vor und ist unter dem Pages-Link erreichbar. Vor der Veröffentlichung musst du oben nur noch Name, Anschrift und E-Mail eintragen. Spielstände bleiben auf dem Gerät. Werbung (AdMob) und Abo (RevenueCat) verarbeiten Daten, das muss auch so in den Datenschutzangaben stehen, siehe `appstore/APP-STORE-UNTERLAGEN.md`.
 
 
 ## Werbung und Premium-Abo
@@ -72,7 +72,10 @@ Alle Kennungen stehen in `www/index.html` im Block `MONETIZE`.
 1. Konto auf admob.google.com anlegen, je eine App für iOS und Android erstellen und je einen Banner-Anzeigenblock anlegen.
 2. Die **App-IDs** eintragen: Android in `android/app/src/main/AndroidManifest.xml` (`APPLICATION_ID`), iOS in `ios/App/App/Info.plist` (`GADApplicationIdentifier`). Dort stehen bisher Googles Beispiel-IDs.
 3. Die **Banner-IDs** in `MONETIZE.adIOS` und `MONETIZE.adAndroid` eintragen und `adTesting` auf `false` setzen. Mit den eigenen IDs niemals selbst auf Anzeigen tippen.
-4. In AdMob unter „Datenschutz und Mitteilungen“ die Einwilligungsabfrage für Europa (DSGVO) aktivieren. Die App ruft sie beim Start ab.
+4. In AdMob unter „Datenschutz und Mitteilungen“ die Einwilligungsabfrage für Europa (DSGVO) aktivieren. Ohne diese Mitteilung gibt es kein Formular. Eine eigene IDFA-Mitteilung ist nicht nötig, die Tracking-Frage stellt die App selbst.
+   - Reihenfolge bei jedem Start ohne Premium: Abfrage (`requestConsentInfo`), wenn nötig Formular (`showConsentForm`), auf dem iPhone die Tracking-Frage, einmal `initialize`, dann das Banner. Meldet Google nicht `canRequestAds`, bleibt es beim eigenen Hinweis auf Premium.
+   - Meldet Google `privacyOptionsRequirementStatus` `REQUIRED`, steht in der App unter „Einstellungen“, „Rechtliches“ die Zeile „Einstellungen für Werbung“. Sie öffnet das Formular erneut (`showPrivacyOptionsForm`), danach fragt die App neu und lädt das Banner nach der neuen Wahl.
+   - Auf einem echten Gerät noch zu prüfen: Formular, Zeile, Ablehnen und Widerrufen.
 5. iOS: Für `Info.plist` verlangt Google zusätzlich die Liste `SKAdNetworkItems` (steht in der AdMob-Doku).
 
 ### Abo (RevenueCat)
@@ -82,6 +85,6 @@ Alle Kennungen stehen in `www/index.html` im Block `MONETIZE`.
 4. Danach `npx cap sync` und mit Sandbox-Konto (iOS) beziehungsweise Lizenztester (Android) einen Testkauf machen.
 
 ### Vor der Einreichung
-- Die Datenschutzerklärung um Abschnitte zu AdMob und RevenueCat ergänzen. Der jetzige Text gilt nur für die Web-Testversion ohne Werbung.
+- Die Datenschutzerklärung enthält die Abschnitte zu AdMob (3) und RevenueCat (4) schon. Es fehlen nur Name, Anschrift und E-Mail. Rechtlich geprüft ist sie nicht.
 - In beiden Stores die Datenschutzangaben ausfüllen (Werbe-ID, Kaufdaten).
 - Apple verlangt bei Abos im Kauf-Fenster Preis, Laufzeit, Hinweis zur Verlängerung, „Käufe wiederherstellen“ und Links zu Datenschutz und Nutzungsbedingungen. Bis auf die Nutzungsbedingungen ist das eingebaut.

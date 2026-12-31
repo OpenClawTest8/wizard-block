@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert rund zehn Minuten."""
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert rund fünfzehn Minuten."""
 import functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -1713,5 +1713,174 @@ with sync_playwright() as p:
     ALT15 = [('Geber bleibt beim Schieben am Platz', "case 'pup': { const i = +d.i; reihe(", "case 'pup': { const i = +d.i; " + PLATZ15, ab15(('hoch', 3)), '{}'), ('Geber bleibt beim Entfernen am Platz', "case 'pdel': reihe(", "case 'pdel': " + PLATZ15, ab15(('weg', 0)), '{}'),
         ('altes Versprechen im Block', 'Alle Runden mit Ansage und Stichen nachlesen.', BLOCK15, werbung15, "{ game: partie(1, { laeuft: true, runden: 3 }) }"), ('altes Versprechen im Premium-Fenster', 'Jede Runde mit Ansage und Stichen nachlesen.', FENSTER15, werbung15, "{ game: partie(1, { laeuft: true, runden: 3 }) }")]
     for was, x, y, tun, stand in ALT15: tisch('', tun, stand, html=seite.replace(x, y)); ok(seite.count(x) == 1 and bool(letzte13) and 'abgebrochen' not in letzte13[0], f'WB-010, AK-11: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
+    # 16. Einwilligung für Werbung (WB-011)
+    # Nachgestellte Store-App. AdMob antwortet mit den Angaben des Pakets 8.3.0, schreibt jeden Aufruf mit und zeichnet das Banner als echte Fläche über die Seite.
+    # plan: je Aufruf 'fehler' oder 'wartet' (bis gib16 antwortet), sonst gut. stand: Antwort der Abfrage. form und wahl: was das erste Formular und das aus den Einstellungen daran ändern.
+    # Wie auf Android verschwindet ein Banner erst kurz nach der Antwort auf removeBanner. Kommt vorher ein neues showBanner, antwortet es nie.
+    BAU16 = """
+      { const o = %s, plan = window.plan16 = o.plan || {}, stand = window.stand16 = { status: 'REQUIRED', isConsentFormAvailable: true, canRequestAds: false, privacyOptionsRequirementStatus: 'REQUIRED', ...o.stand };
+        const form = window.form16 = { status: 'OBTAINED', canRequestAds: true, ...o.form }, wahl = window.wahl16 = { ...o.wahl }, ruf = window.ruf16 = [], hoert = {}, wartet = {}; window.fremd16 = [];
+        addEventListener('unhandledrejection', e => fremd16.push(String(e.reason))); { const alt = console.error; console.error = (...a) => { fremd16.push(a.join(' ')); alt(...a); }; }
+        window.melde16 = (n, d) => (hoert[n] || []).forEach(f => f(d));
+        const antwort = (n, gut) => plan[n] === 'fehler' ? Promise.reject(new Error(n)) : plan[n] === 'wartet' ? new Promise((ja, nein) => { wartet[n] = x => x === false ? nein(new Error(n)) : ja(gut()); }) : Promise.resolve().then(gut);
+        window.gib16 = (n, x) => { const f = wartet[n]; delete wartet[n]; delete plan[n]; f(x); };
+        const da = () => document.getElementById('banner16'), auskunft = () => { const { isConsentFormAvailable, ...rest } = stand; return rest; };
+        window.zeigt16 = () => ({ banner: !!da(), eigen: !!document.querySelector('html.ads #adbar .house') && document.getElementById('adbar').innerText.includes('Stichblock Premium') && !da(), flaeche: getComputedStyle(document.getElementById('adbar')).display !== 'none' });
+        const AdMob = {
+          requestConsentInfo: () => { ruf.push('abfrage'); return antwort('abfrage', () => ({ ...stand })); },
+          showConsentForm: () => { ruf.push('formular'); return antwort('formular', () => { Object.assign(stand, form); return auskunft(); }); },
+          showPrivacyOptionsForm: () => { ruf.push('wahl'); return antwort('wahl', () => { Object.assign(stand, wahl); }); },
+          resetConsentInfo: () => { ruf.push('reset'); return Promise.resolve(); },
+          trackingAuthorizationStatus: () => { ruf.push('trackingstand'); return antwort('trackingstand', () => ({ status: o.tracking || 'notDetermined' })); },
+          requestTrackingAuthorization: () => { ruf.push('trackingfrage'); return antwort('trackingfrage', () => undefined); },
+          initialize: () => { ruf.push('initialize'); return antwort('initialize', () => undefined); },
+          showBanner: () => { ruf.push('banner'); if (da()) return new Promise(() => {}); return antwort('banner', () => { const e = document.createElement('div'); e.id = 'banner16'; e.textContent = 'Testanzeige'; e.style.cssText = 'position:fixed;left:0;right:0;bottom:0;height:62px;background:#fff;color:#000;z-index:9999;text-align:center;line-height:62px'; document.documentElement.append(e); setTimeout(() => { if (e.isConnected) melde16('bannerAdSizeChanged', { width: 390, height: 62 }); }, 20); }); },
+          removeBanner: () => { ruf.push('weg'); return antwort('weg', () => { setTimeout(() => { if (da()) da().remove(); melde16('bannerAdSizeChanged', { width: 0, height: 0 }); }, 60); }); },
+          addListener: (n, f) => { (hoert[n] = hoert[n] || []).push(f); return Promise.resolve({ remove() {} }); } };
+        window.Capacitor = { isNativePlatform: () => true, getPlatform: () => o.os || 'android', Plugins: o.ohne ? {} : { AdMob } };
+        if (!localStorage.getItem('wizard-block-v1')) localStorage.setItem('wizard-block-v1', JSON.stringify({ theme: o.thema || 'dark', premium: !!o.premium })); }"""
+    def fall16(was, tun, html=None, breite=390, **o): fall13(was, tun, '{}', 1, o.get('thema', 'dark'), breite, html, BAU16 % json.dumps(o))
+    ZEILE16, SEITE16 = '#layer ' + akt('werbewahl'), 'Einstellungen für Werbung'
+    START16, IPHONE16 = ['abfrage', 'formular', 'initialize', 'banner'], ['abfrage', 'formular', 'trackingstand', 'trackingfrage', 'initialize', 'banner']
+    DARF16 = dict(status='OBTAINED', canRequestAds=True)
+    def rufe16(a, soll, wo):
+        """Genau diese Aufrufe in dieser Reihenfolge, auch eine halbe Sekunde später kommt keiner dazu"""
+        try: a.wait_for_function('n => ruf16.length >= n', arg=len(soll), timeout=2500)
+        except Exception: pass
+        a.wait_for_timeout(500); return soll13(a.evaluate('ruf16'), soll, wo + ', Aufrufe')
+    def unten16(a, soll, wo):
+        z = a.evaluate('zeigt16()'); ist = 'Banner' if z['banner'] else 'eigene Fläche' if z['eigen'] else 'leere Fläche' if z['flaeche'] else 'nichts'
+        return soll13(ist, soll, wo + ', unten') or soll13(a.evaluate('fremd16'), [], wo + ', Konsole')
+    def einst16(a):
+        """Einstellungen frisch öffnen und die Einträge unter „Rechtliches“ lesen"""
+        a.evaluate('() => { ui.sheet = null; renderLayer(); }'); a.context.clock.fast_forward(300); a.wait_for_timeout(50); tippe(a, '#app ' + akt('settings'))
+        return a.evaluate("[...document.querySelectorAll('#layer .menu')].pop().innerText.split('\\n').map(x => x.trim()).filter(Boolean)")
+    def zeile16(a, soll, wo): z = einst16(a); return soll13(z[:2] if soll else [SEITE16 in z], ['Datenschutz', SEITE16] if soll else [False], wo + ', Rechtliches')
+    def bedienbar16(a): a.evaluate('() => { ui.sheet = null; renderLayer(); }'); a.context.clock.fast_forward(300); tippe(a, akt('newgame')); ist = a.evaluate('ui.screen'); a.evaluate("() => { ui.screen = 'home'; render(); }"); return soll13(ist, 'setup', 'App ist bedienbar')
+    def ablauf16(rufe, unten, zeile, wo='nach dem Start'):
+        def tun(a): yield rufe16(a, rufe, wo); yield unten16(a, unten, wo); yield zeile16(a, zeile, wo); yield bedienbar16(a)
+        return tun
+    # AK-1: Reihenfolge, und vor dem Ende des Formulars lädt nichts
+    def erst_formular(a):
+        yield rufe16(a, ['abfrage', 'formular'], 'Formular offen'); yield unten16(a, 'eigene Fläche', 'Formular offen'); yield bedienbar16(a); a.evaluate("() => gib16('formular')")
+        yield rufe16(a, IPHONE16 if a.evaluate('Capacitor.getPlatform()') == 'ios' else START16, 'danach'); yield unten16(a, 'Banner', 'danach'); yield soll13(a.evaluate("document.documentElement.style.getPropertyValue('--ad')"), '62px', 'Höhe der Fläche')
+    for os16, soll16 in (('android', START16), ('ios', IPHONE16)):
+        fall16(f'WB-011, AK-1: Reihenfolge beim Start, {os16}', ablauf16(soll16, 'Banner', True), os=os16)
+        fall16(f'WB-011, AK-1: Vor dem Ende des Formulars lädt nichts, {os16}', erst_formular, os=os16, plan={'formular': 'wartet'})
+    def fragt_noch(a): yield rufe16(a, IPHONE16[:4], 'Tracking-Frage offen'); yield unten16(a, 'eigene Fläche', 'Tracking-Frage offen'); a.evaluate("() => gib16('trackingfrage')"); yield rufe16(a, IPHONE16, 'danach'); yield unten16(a, 'Banner', 'danach')
+    fall16('WB-011, AK-1: Auf dem iPhone wartet das Banner auf die Tracking-Frage', fragt_noch, os='ios', plan={'trackingfrage': 'wartet'})
+    fall16('WB-011, AK-1: Ist die Tracking-Frage schon beantwortet, kommt sie nicht noch einmal', ablauf16([x for x in IPHONE16 if x != 'trackingfrage'], 'Banner', True), os='ios', tracking='denied')
+    fall16('WB-011, AK-1: Scheitert die Tracking-Frage, lädt das Banner trotzdem', ablauf16(IPHONE16, 'Banner', True), os='ios', plan={'trackingfrage': 'fehler'})
+    # AK-2 bis AK-5: was nach Abfrage und Formular gilt. Stand der Abfrage, Formular, Plan -> Aufrufe, Fläche, Zeile
+    for os16 in ('android', 'ios'):
+        voll16 = START16 if os16 == 'android' else IPHONE16; ohne16 = [x for x in voll16 if x != 'formular']
+        for was, stand16, form16, plan16, rufe, unten, zeile in [
+            ('AK-2: nach dem Formular nicht erlaubt', {}, dict(status='REQUIRED', canRequestAds=False), {}, ['abfrage', 'formular'], 'eigene Fläche', True),
+            ('AK-2: nach der Abfrage nicht erlaubt, kein Formular da', dict(isConsentFormAvailable=False), {}, {}, ['abfrage'], 'eigene Fläche', True),
+            ('AK-2: Status unbekannt, nicht erlaubt', dict(status='UNKNOWN', isConsentFormAvailable=False, privacyOptionsRequirementStatus='UNKNOWN'), {}, {}, ['abfrage'], 'eigene Fläche', False),
+            ('AK-3: Abfrage scheitert', {}, {}, {'abfrage': 'fehler'}, ['abfrage'], 'eigene Fläche', False),
+            ('AK-3: Formular scheitert, vorher nicht erlaubt', {}, {}, {'formular': 'fehler'}, ['abfrage', 'formular'], 'eigene Fläche', True),
+            ('AK-3: Formular scheitert, vorher schon erlaubt', dict(canRequestAds=True), {}, {'formular': 'fehler'}, voll16, 'Banner', True),
+            ('AK-4: Einwilligung schon da', DARF16, {}, {}, ohne16, 'Banner', True),
+            ('AK-4: keine Einwilligung nötig', dict(status='NOT_REQUIRED', canRequestAds=True, privacyOptionsRequirementStatus='NOT_REQUIRED'), {}, {}, ohne16, 'Banner', False),
+            ('AK-5: Zeile fehlt bei UNKNOWN', dict(DARF16, privacyOptionsRequirementStatus='UNKNOWN'), {}, {}, ohne16, 'Banner', False)]:
+            fall16(f'WB-011, {was}, {os16}', ablauf16(rufe, unten, zeile), os=os16, stand=stand16, form=form16, plan=plan16)
+    def neu_gestartet(a): yield rufe16(a, ['abfrage'], 'erster Start'); a.add_init_script("delete window.plan16.abfrage;"); a.reload(); yield rufe16(a, START16, 'zweiter Start'); yield unten16(a, 'Banner', 'zweiter Start')
+    fall16('WB-011, AK-3: Nach einer gescheiterten Abfrage fragt der nächste Start neu', neu_gestartet, plan={'abfrage': 'fehler'})
+    # AK-6 bis AK-8: Das Formular aus den Einstellungen
+    def wahl16(danach, unten, vorher='Banner', start=['abfrage', 'initialize', 'banner'], zeile=True, zu=False):
+        """Zeile zweimal schnell antippen, das Formular bleibt offen, dann schließen"""
+        def tun(a):
+            yield rufe16(a, start, 'nach dem Start'); yield unten16(a, vorher, 'nach dem Start'); yield zeile16(a, True, 'nach dem Start'); ruhig13(a); m = a.evaluate('s => { document.querySelector(s).scrollIntoView({ block: "center" }); return frei9(s); }', ZEILE16)
+            a.touchscreen.tap(*m); a.touchscreen.tap(*m); yield rufe16(a, start + ['wahl'], 'Formular offen'); yield unten16(a, vorher, 'Formular offen')
+            if zu: a.evaluate('() => { ui.sheet = null; renderLayer(); }')
+            a.evaluate("() => gib16('wahl')"); yield rufe16(a, start + ['wahl'] + danach, 'danach'); yield unten16(a, unten, 'danach'); yield soll13(a.evaluate('ui.sheet && ui.sheet.type'), None if zu else 'settings', 'Einstellungen'); yield soll13(meldung13(a), '', 'Meldung')
+            yield zeile16(a, zeile, 'danach')
+        return tun
+    NEIN16, OFFEN16 = dict(status='REQUIRED', canRequestAds=False), {'wahl': 'wartet'}
+    for os16, davor in (('android', []), ('ios', ['trackingstand', 'trackingfrage'])):
+        start16 = ['abfrage'] + davor + ['initialize', 'banner']
+        fall16(f'WB-011, AK-6 und AK-7: Werbung bleibt erlaubt, das Banner lädt einmal neu, {os16}', wahl16(['abfrage', 'weg', 'banner'], 'Banner', start=start16), os=os16, stand=DARF16, plan=OFFEN16)
+        fall16(f'WB-011, AK-7: Widerrufen, das Banner verschwindet, {os16}', wahl16(['abfrage', 'weg'], 'eigene Fläche', start=start16), os=os16, stand=DARF16, wahl=dict(status='OBTAINED', canRequestAds=False), plan=OFFEN16)
+        fall16(f'WB-011, AK-7: Erstmals erlaubt, das Banner erscheint, {os16}', wahl16(['abfrage'] + davor + ['initialize', 'banner'], 'Banner', 'eigene Fläche', ['abfrage', 'formular']), os=os16, form=NEIN16, wahl=DARF16, plan=OFFEN16)
+    fall16('WB-011, AK-7: Weiter nicht erlaubt, die eigene Fläche bleibt', wahl16(['abfrage'], 'eigene Fläche', 'eigene Fläche', ['abfrage', 'formular']), form=NEIN16, plan=OFFEN16)
+    fall16('WB-011, AK-7: Einstellungen geschlossen, während das Formular offen ist', wahl16(['abfrage', 'weg', 'banner'], 'Banner', zu=True), stand=DARF16, plan=OFFEN16)
+    fall16('WB-011, AK-7: Danach ist keine Auswahl mehr nötig, die Zeile fehlt', wahl16(['abfrage', 'weg', 'banner'], 'Banner', zeile=False), stand=DARF16, wahl=dict(privacyOptionsRequirementStatus='NOT_REQUIRED'), plan=OFFEN16)
+    def ohne_antwort(a):
+        yield rufe16(a, ['abfrage', 'formular'], 'Formular offen'); yield zeile16(a, True, 'Formular offen'); tippe(a, ZEILE16); ende = ['abfrage', 'formular', 'wahl', 'abfrage', 'initialize', 'banner']; yield rufe16(a, ende, 'nach der Auswahl'); yield unten16(a, 'Banner', 'nach der Auswahl')
+        a.evaluate("() => { form16.canRequestAds = false; gib16('formular'); }"); yield rufe16(a, ende, 'späte Antwort'); yield unten16(a, 'Banner', 'späte Antwort')
+    fall16('WB-011, AK-7: Das erste Formular antwortet nie, die Auswahl in den Einstellungen gilt', ohne_antwort, wahl=DARF16, plan={'formular': 'wartet'})
+    def neu_lesen_scheitert(a):
+        s = ['abfrage', 'initialize', 'banner']; yield rufe16(a, s, 'nach dem Start'); yield zeile16(a, True, 'nach dem Start'); a.evaluate("() => { plan16.abfrage = 'fehler'; }"); tippe(a, ZEILE16); s += ['wahl', 'abfrage', 'weg']; yield rufe16(a, s, 'ohne Antwort'); yield unten16(a, 'eigene Fläche', 'ohne Antwort'); yield zeile16(a, True, 'ohne Antwort')
+        a.evaluate('() => { delete plan16.abfrage; }'); tippe(a, ZEILE16); yield rufe16(a, s + ['wahl', 'abfrage', 'banner'], 'zweiter Versuch'); yield unten16(a, 'Banner', 'zweiter Versuch')
+    fall16('WB-011: Lässt sich der Stand nach der Auswahl nicht lesen, lädt keine Werbung, ein neuer Versuch geht', neu_lesen_scheitert, stand=DARF16)
+    def geht_nicht(start, unten):
+        def tun(a):
+            yield rufe16(a, start, 'nach dem Start'); yield zeile16(a, True, 'nach dem Start'); ruhig13(a); tippe(a, ZEILE16); yield rufe16(a, start + ['wahl'], 'gescheitert'); yield soll13(meldung13(a), 'Gerade nicht verfügbar, bitte später erneut', 'Meldung')
+            yield soll13(a.evaluate("(() => { const t = document.querySelector('.toast').getBoundingClientRect(), b = document.getElementById('banner16'); return t.left >= 0 && t.right <= innerWidth && t.bottom <= (b ? b.getBoundingClientRect().top : innerHeight); })()"), True, 'Meldung ganz zu sehen')
+            yield unten16(a, unten, 'gescheitert'); yield zeile16(a, True, 'gescheitert'); a.evaluate('() => { delete plan16.wahl; }'); tippe(a, ZEILE16); yield rufe16(a, start + ['wahl', 'wahl', 'abfrage'] + (['weg', 'banner'] if unten == 'Banner' else []), 'zweiter Versuch')
+        return tun
+    for br in (390, 320): fall16(f'WB-011, AK-8: Formular lässt sich nicht öffnen, {br} px', geht_nicht(['abfrage', 'initialize', 'banner'], 'Banner'), breite=br, stand=DARF16, plan={'wahl': 'fehler'})
+    fall16('WB-011, AK-8: Formular lässt sich nicht öffnen, ohne Werbung', geht_nicht(['abfrage', 'formular'], 'eigene Fläche'), form=NEIN16, plan={'wahl': 'fehler'})
+    # AK-9: Premium beim Start, während jedes Schritts und danach
+    def premium16(a, an): a.evaluate('v => setPremium(v)', an)
+    def erst_premium(a): yield rufe16(a, [], 'mit Premium'); yield unten16(a, 'nichts', 'mit Premium'); yield zeile16(a, False, 'mit Premium'); premium16(a, False); yield rufe16(a, START16, 'Premium endet'); yield unten16(a, 'Banner', 'Premium endet'); yield zeile16(a, True, 'Premium endet')
+    fall16('WB-011, AK-9: Mit Premium kein Aufruf, danach wie bei jedem Start', erst_premium, premium=True)
+    def mittendrin(schritt, vorher, nachher):
+        def tun(a):
+            yield rufe16(a, vorher, f'{schritt} offen'); premium16(a, True); yield rufe16(a, vorher, 'Premium aktiv'); a.evaluate('n => gib16(n)', schritt); yield rufe16(a, vorher + (['weg'] if schritt == 'banner' else []), 'Schritt fertig'); yield unten16(a, 'nichts', 'mit Premium'); yield zeile16(a, False, 'mit Premium'); yield soll13(a.evaluate("document.documentElement.style.getPropertyValue('--ad')"), '', 'Höhe der Fläche')
+            premium16(a, False); yield rufe16(a, vorher + (['weg'] if schritt == 'banner' else []) + nachher, 'Premium endet'); yield unten16(a, 'Banner', 'Premium endet')
+        return tun
+    for k, schritt in enumerate(IPHONE16): fall16(f'WB-011, AK-9: Premium wird während „{schritt}“ aktiv und endet wieder', mittendrin(schritt, IPHONE16[:k + 1], ['banner'] if schritt == 'banner' else IPHONE16[k + 1:] if schritt != 'trackingstand' else ['initialize', 'banner']), os='ios', plan={schritt: 'wartet'})
+    def wahl_premium(a):
+        s = ['abfrage', 'initialize', 'banner']; yield rufe16(a, s, 'nach dem Start'); yield zeile16(a, True, 'nach dem Start'); tippe(a, ZEILE16); premium16(a, True); s += ['wahl', 'weg']; yield rufe16(a, s, 'Premium aktiv'); a.evaluate("() => gib16('wahl')"); yield rufe16(a, s, 'Formular zu'); yield unten16(a, 'nichts', 'Formular zu'); yield zeile16(a, False, 'Formular zu')
+        premium16(a, False); yield rufe16(a, s + ['abfrage'], 'Premium endet'); yield unten16(a, 'eigene Fläche', 'Premium endet')
+    fall16('WB-011, AK-9: Premium wird während der Auswahl aktiv, danach gilt die neue Wahl', wahl_premium, stand=DARF16, wahl=dict(canRequestAds=False), plan=OFFEN16)
+    def hin_her(a): yield rufe16(a, START16, 'nach dem Start'); premium16(a, True); premium16(a, False); premium16(a, True); yield rufe16(a, START16 + ['weg'], 'Premium aktiv'); yield unten16(a, 'nichts', 'Premium aktiv'); premium16(a, False); yield rufe16(a, START16 + ['weg', 'banner'], 'Premium endet'); yield unten16(a, 'Banner', 'Premium endet')
+    fall16('WB-011, AK-9: Premium an und aus, auch schnell nacheinander', hin_her)
+    # AK-10: applyAds mehrmals, zu jedem Zeitpunkt
+    def mehrmals(a):
+        for name, n in (('abfrage', 1), ('formular', 2), ('initialize', 3), ('banner', 4)):
+            a.evaluate('() => { applyAds(); applyAds(); applyAds(); }'); yield rufe16(a, START16[:n], f'{name} offen'); a.evaluate('n => gib16(n)', name)
+        a.evaluate('() => { applyAds(); applyAds(); }'); yield rufe16(a, START16, 'am Ende'); yield unten16(a, 'Banner', 'am Ende')
+    fall16('WB-011, AK-10: Mehrmals angestoßen, eine Abfrage, ein Formular, ein Banner', mehrmals, plan={x: 'wartet' for x in START16})
+    # AK-11: Im Browser bleibt alles beim Alten
+    def browser16(a):
+        netz16 = []; a.on('request', lambda r: netz16.append(r.url) if not r.url.startswith((URL, 'data:', 'blob:')) else None); a.reload(); helfer13(a, False); prem = a.evaluate('isPremium()'); flaeche = "[document.documentElement.classList.contains('ads'), document.querySelector('#adbar').innerText.includes('Stichblock Premium')]"
+        yield soll13(a.evaluate(flaeche)[0], not prem, 'eigene Fläche'); yield zeile16(a, False, 'im Browser'); a.evaluate('() => { store.premiumTest = !store.premiumTest; save(); applyAds(); render(); }'); yield soll13(a.evaluate(flaeche), [prem, True], 'eigene Fläche nach dem Wechsel'); yield zeile16(a, False, 'nach dem Wechsel'); a.wait_for_timeout(400); yield soll13(netz16, [], 'fremde Adressen')
+    for prem in ('false', 'true'): fall13(f'WB-011, AK-11: Browser ohne Hülle, Premium {prem}', browser16, f'{{ premiumTest: {prem} }}', 1)
+    # Randfälle
+    fall16('WB-011: AdMob fehlt in der Hülle', ablauf16([], 'eigene Fläche', False), ohne=True)
+    fall16('WB-011: Banner scheitert', ablauf16(START16, 'eigene Fläche', True), plan={'banner': 'fehler'})
+    fall16('WB-011: initialize scheitert und läuft nicht noch einmal', ablauf16(START16[:3], 'eigene Fläche', True), plan={'initialize': 'fehler'})
+    def laedt_nicht(a): yield rufe16(a, START16, 'nach dem Start'); a.evaluate("() => { document.getElementById('banner16').remove(); melde16('bannerAdSizeChanged', { width: 0, height: 0 }); melde16('bannerAdFailedToLoad', { code: 3, message: 'No fill' }); }"); yield rufe16(a, START16, 'keine Anzeige'); yield unten16(a, 'eigene Fläche', 'keine Anzeige'); yield soll13(a.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ad')"), '60px', 'Höhe der Fläche')
+    fall16('WB-011: Google hat keine Anzeige, unten steht die eigene Fläche statt einer leeren', laedt_nicht)
+    def schon_offen(a): yield zeile16(a, False, 'Abfrage offen'); a.evaluate("() => gib16('abfrage')"); yield rufe16(a, START16, 'danach'); yield soll13(a.evaluate('ui.sheet.type'), 'settings', 'Einstellungen'); yield zeile16(a, True, 'neu geöffnet')
+    fall16('WB-011: Einstellungen sind schon offen, wenn die Abfrage fertig wird', schon_offen, plan={'abfrage': 'wartet'})
+    def nichts_gespeichert(a): yield rufe16(a, START16, 'nach dem Start'); vorher = a.evaluate("localStorage.getItem('wizard-block-v1')"); yield zeile16(a, True, 'Zeile'); tippe(a, ZEILE16); a.wait_for_timeout(700); yield soll13(a.evaluate("[localStorage.length, localStorage.getItem('wizard-block-v1')]"), [1, vorher], 'Speicher')
+    fall16('WB-011: Die Einwilligung wird nicht gespeichert', nichts_gespeichert)
+    # Zeile ganz lesbar, groß genug und nicht verdeckt. Dazu die Bilder für die Übergabe.
+    def ansehen(a):
+        yield rufe16(a, START16, 'nach dem Start'); yield zeile16(a, True, 'Zeile'); th, br = a.evaluate('store.theme'), a.viewport_size['width']; a.evaluate("s => { document.querySelector(s).scrollIntoView({ block: 'center' }); }", ZEILE16); yield '' if lesbar12(a, 'Einstellungen mit Werbung') else 'nicht lesbar'
+        yield soll13(a.evaluate("s => { const e = document.querySelector(s), r = e.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(e.lastChild); const x = [...t.getClientRects()], b = document.getElementById('banner16').getBoundingClientRect(); return [r.height >= 44, x.length, x.every(q => q.left >= r.left && q.right <= r.right), r.bottom <= b.top, e.scrollWidth <= e.clientWidth]; }", ZEILE16), [True, 1, True, True, True], 'hoch genug, eine Zeile, ganz im Knopf, frei vom Banner, nichts abgeschnitten')
+        if BILDER: a.wait_for_timeout(200); a.screenshot(path=str(BILDER / f'wb011_{th}_{br}_einstellungen.png'))
+        a.evaluate("() => { const s = document.querySelector('#layer .sh'); s.scrollTo(0, s.scrollHeight); }"); yield soll13(a.evaluate("document.querySelector('#layer .vers').getBoundingClientRect().bottom <= document.getElementById('banner16').getBoundingClientRect().top"), True, 'das Ende der Einstellungen liegt über dem Banner')
+    for th in ('dark', 'light'):
+        for br in (390, 320): fall16(f'WB-011, AK-5: Zeile lesbar, groß und frei, {br} px, {th}', ansehen, breite=br, thema=th)
+    # AK-12: Datenschutzerklärung, online und offline
+    c = b.new_context(viewport={'width': 390, 'height': 844}); pg = c.new_page(); pg.goto(URL); pg.evaluate('navigator.serviceWorker.ready.then(() => true)'); pg.wait_for_timeout(400)
+    for netz in ('online', 'offline'):
+        c.set_offline(netz == 'offline'); pg.goto(URL + 'datenschutz.html'); t = pg.evaluate("(() => { let e = [...document.querySelectorAll('h2')].find(x => x.textContent.startsWith('3.')), t = ''; while ((e = e.nextElementSibling) && e.localName !== 'h2') t += e.textContent + ' '; return t; })()")
+        saetze = re.split(r'(?<=[.:]) (?=[A-ZÄÖÜ„])', t); system = [x for x in saetze if 'Systemeinstellung' in x]
+        f = [x for x in [soll13('lädt erst nach der Einwilligungsabfrage' in t, True, 'erst nach der Abfrage'), soll13('ändern oder widerrufen: unter „Einstellungen“, „Einstellungen für Werbung“' in t, True, 'Weg in der App'), soll13([('Tracking' in x, 'Werbe-ID' in x, 'willig' in x) for x in system], [(True, True, False)], 'Systemeinstellungen nur für Tracking und Werbe-ID'),
+            soll13('Stand: 10. November 2026' in pg.inner_text('.meta'), False, 'alter Stand'), soll13(pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), True, 'passt in die Breite')] if x]
+        ok(not f, f'WB-011, AK-12: Datenschutzerklärung nennt Abfrage und Widerruf, {netz}' + (': ' + ' | '.join(f) if f else ''))
+    c.close()
+    # AK-14: Gegenproben. Jede stellt einen alten Fehler wieder her und muss auffallen.
+    ALT16 = [('Banner ohne Blick auf canRequestAds', 'const darfWerben = () => ads.info.canRequestAds === true;', 'const darfWerben = () => true;', ablauf16(['abfrage', 'formular'], 'eigene Fläche', True), dict(form=NEIN16)),
+        ('initialize läuft zuerst', "  if (!ads.gefragt) return 'abfrage';", "  if (!ads.start) return 'start';\n  if (!ads.gefragt) return 'abfrage';", ablauf16(START16, 'Banner', True), {}), ('Zeile fehlt', '${werbeWahl() ?', '${false ?', ablauf16(START16, 'Banner', True), {}),
+        ('Banner lädt nach der Auswahl nicht neu', 'ads.neu = adShown || !!ads.lauf;', 'ads.neu = false;', wahl16(['abfrage', 'weg', 'banner'], 'Banner'), dict(stand=DARF16, plan=OFFEN16)), ('Premium zählt nur beim Anstoßen', "  if (isPremium()) return adShown ? 'weg' : '';", '', mittendrin('formular', IPHONE16[:2], IPHONE16[2:]), dict(os='ios', plan={'formular': 'wartet'})),
+        ('zweites applyAds wartet nicht', "A && !ads.lauf ? adsSchritt() : ''", "A ? adsSchritt() : ''", mehrmals, dict(plan={x: 'wartet' for x in START16})), ('neues Banner kommt zu früh', "  if (ads.pause) return 'pause';\n", '', wahl16(['abfrage', 'weg', 'banner'], 'Banner'), dict(stand=DARF16, plan=OFFEN16))]
+    for was, x, y, tun, o in ALT16: fall16('', tun, html=seite.replace(x, y), **o); ok(seite.count(x) == 1 and bool(letzte13) and 'abgebrochen' not in letzte13[0], f'WB-011, AK-14: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
