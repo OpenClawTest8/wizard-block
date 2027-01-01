@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
-Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert rund fünfzehn Minuten."""
+Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert rund zwanzig Minuten."""
 import functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -989,7 +989,8 @@ with sync_playwright() as p:
         if 'doppelt' in k or k == 'Textfeld': gleich(neu[k], alt[k], f'AK-5: {k}: wie ohne die Regel')
     gleich(neu['Textfeld'], ['fbtext', 'Hallo Welt'], 'Textfeld: Cursor setzen und schreiben geht')
     gleich(re.findall(r'<meta name="viewport"[^>]*>', seite), ['<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">'], 'AK-6: die Zeile viewport ist unverändert')
-    m = re.findall(r'touchstart|touchmove|touchend|touchcancel|pointerdown|pointermove|gesturestart|gesturechange|dblclick|touchAction|touch-action:\s*(?!\s|manipulation)[^;}]*', seite); ok(not m, 'AK-6: kein Code fängt Berührungen ab, keine andere Regel sperrt' + (': ' + ', '.join(m[:4]) if m else ''))
+    ziehen11 = ''.join(re.findall(r'/\* ===== Reihenfolge ziehen \(WB-012\) =====.*?(?=/\* ===== Aktionen)', seite, re.S))  # was dort gilt, prüft Abschnitt 17
+    m = re.findall(r'touchstart|touchmove|touchend|touchcancel|pointerdown|pointermove|gesturestart|gesturechange|dblclick|touchAction|touch-action:\s*(?!\s|manipulation)[^;}]*', seite.replace(ziehen11, '')); ok(bool(ziehen11) and not m, 'AK-6: außer dem Ziehen in Runde 1 (WB-012) fängt kein Code Berührungen ab, keine andere Regel sperrt' + (': ' + ', '.join(m[:4]) if m else ''))
     pg = neu11(html=seite.replace(', user-scalable=no', '')); weit = []  # Chromium beachtet user-scalable=no, Safari nicht. Ohne diese Angabe zeigt sich, ob die Regel selbst den Zoom mit zwei Fingern lässt
     for tun in [LANG, LANG + "; fenster10({ type: 'rules' })", LANG + "; seite10('game', { tab: 'table', statTab: 'block' })"]:
         pg.evaluate(f'() => {{ zu10(); {tun}; }}'); pg.wait_for_timeout(100); finger(pg, [(170, 400, -60, 0), (220, 400, 60, 0)]); weit.append(round(pg.evaluate('visualViewport.scale'), 1)); finger(pg, [(60, 400, 105, 0), (330, 400, -105, 0)])
@@ -1008,7 +1009,7 @@ with sync_playwright() as p:
         *[(f'Einrichten {ed} {mode}, {n} Spieler', f"installPrompt = null; window.canHintInstall = () => false; store.game = null; store.history = [partie(2, {{ namen: ['Al', 'Maximiliane-Sofi', 'Jo'] }})]; store.setup = {{ ...defaultSetup(), edition: '{ed}', mode: '{mode}', players: Array.from({{ length: {n} }}, (_, i) => ({{ name: i % 2 ? 'Name ' + i : '', color: COLORS[i % 10] }})) }}; seite10('setup')")
           for ed, mode, n in [('classic', 'standard', 3), ('classic', 'einfarbig', 5), ('classic', 'maximus', 10), ('jubi', 'standard', 6), ('junior', 'standard', 2), ('extreme', 'standard', 3), ('extreme', 'standard', 5)]],
         *[(f'Runde {was}', f'spiel12({o})') for was, o in [
-            ('Klassik, Vorhersage', '{}'), ('Klassik, Vorhersage leer', '{ leer: 1 }'), ('Klassik, Stiche', "{ phase: 'tricks' }"), ('Plus/Minus Eins, verboten gewählt', '{ pm: 1, runden: 9, verboten: 1 }'), ('Plus/Minus Eins, andere Zahl', '{ pm: 1, runden: 9, namen: 1, viel: 1 }'),
+            ('Klassik, Vorhersage', '{}'), ('Klassik, Runde 1, noch offen', '{ runden: 0 }'), ('Extrem, Runde 1, noch offen', "{ ed: 'extreme', runden: 0 }"), ('Klassik, Vorhersage leer', '{ leer: 1 }'), ('Klassik, Stiche', "{ phase: 'tricks' }"), ('Plus/Minus Eins, verboten gewählt', '{ pm: 1, runden: 9, verboten: 1 }'), ('Plus/Minus Eins, andere Zahl', '{ pm: 1, runden: 9, namen: 1, viel: 1 }'),
             ('Minuspunkte', "{ phase: 'tricks', runden: 15, minus: 1, namen: 1 }"), ('10 Spieler, Vorhersage', '{ n: 10, runden: 5, viel: 1 }'), ('10 Spieler, Stiche', "{ n: 10, runden: 5, phase: 'tricks', viel: 1 }"), ('zu viele Stiche', "{ phase: 'tricks', runden: 3, viel: 1 }"), ('fester Trumpf', "{ mode: 'maximus' }"),
             ('Verdeckt', "{ bid: 'hidden' }"), ('Verdeckt, getippt', "{ bid: 'hidden', tipp: 1 }"), ('Geheim, Stiche', "{ bid: 'secret', phase: 'tricks' }"), ('Geheim, Hinweis unter dem Knopf', "{ bid: 'secret', pm: 1, runden: 9, verboten: 1, tipp: 2 }"), ('Hellsehen', '{ hell: 1 }'),
             ('Jubiläum, Vorhersage', "{ ed: 'jubi' }"), ('Jubiläum, Bombe und Wolke', "{ ed: 'jubi', phase: 'tricks', wolke: 1, runden: 11, n: 5 }"), ('Junior, Stiche', "{ ed: 'junior', phase: 'tricks' }"),
@@ -1016,7 +1017,7 @@ with sync_playwright() as p:
         *[(f'Fenster {was}', f"spiel12({o}); " + {'bearb': 'bearb12()', 'falsch': 'bearb12(true)'}.get(s, f'fenster10({s})')) for was, o, s in [
             ('Zahlenauswahl', '{ runden: 9, pm: 1 }', "{ type: 'pad', ctx: 'live', r: 9, i: dealerOf(store.game, 9), f: 'bids' }"), ('Zahlenauswahl Extrem', "{ ed: 'extreme' }", "{ type: 'pad', ctx: 'live', r: 1, i: 0, f: 'c' }"),
             ('Handy weitergeben', "{ bid: 'hidden' }", "{ type: 'pass', i: 0, stage: 'hand' }"), ('verdeckter Tipp', "{ bid: 'hidden', runden: 9 }", "{ type: 'pass', i: 0, stage: 'pick' }"),
-            ('Ergebnis', '{ runden: 4, n: 6 }', "{ type: 'result', r: 3 }"), ('Ergebnis Extrem', "{ ed: 'extreme', runden: 3 }", "{ type: 'result', r: 2 }"), ('Menü', '{}', "{ type: 'menu' }"), ('Nachfrage', '{}', "{ type: 'confirm', title: 'Spiel verwerfen?', text: 'Alle Eingaben dieses Spiels gehen verloren.', yes: 'dodiscard', yesLabel: 'Verwerfen' }"),
+            ('Ergebnis', '{ runden: 4, n: 6 }', "{ type: 'result', r: 3 }"), ('Ergebnis Extrem', "{ ed: 'extreme', runden: 3 }", "{ type: 'result', r: 2 }"), ('Menü', '{}', "{ type: 'menu' }"), ('Reihenfolge ändern', '{ runden: 0, n: 10, namen: 1 }', "{ type: 'ordnen' }"), ('Reihenfolge ändern, Extrem', "{ ed: 'extreme', runden: 0, n: 3 }", "{ type: 'ordnen' }"), ('Nachfrage', '{}', "{ type: 'confirm', title: 'Spiel verwerfen?', text: 'Alle Eingaben dieses Spiels gehen verloren.', yes: 'dodiscard', yesLabel: 'Verwerfen' }"),
             ('Trumpf', '{}', "{ type: 'trump' }"), ('Runde korrigieren', '{ runden: 6 }', "{ type: 'pickround' }"), ('Runde bearbeiten', '{ runden: 9, namen: 1 }', 'bearb'), ('Runde bearbeiten, Fehler', '{ runden: 9, n: 10 }', 'falsch'), ('Runde bearbeiten, Hinweis', '{ runden: 9, pm: 1, minus: 1, n: 3, einig: 1 }', 'bearb'),
             ('Runde bearbeiten Jubiläum', "{ ed: 'jubi', runden: 3, wolke: 1 }", 'bearb'), ('Runde bearbeiten Extrem', "{ ed: 'extreme', runden: 3, magier: 1, n: 5 }", 'bearb'), ('Premium', '{}', "{ type: 'paywall' }"), ('Einstellungen', '{}', "{ type: 'settings' }"),
             ('Feedback', '{}', "{ type: 'feedback', withGame: true }"), ('Text kopieren', '{}', "{ type: 'fbcopy', text: 'Text' }"), ('Spielerdetails', '{ runden: 6 }', "{ type: 'player', i: 0 }"), ('Regeln', '{}', "{ type: 'rules' }")]],
@@ -1774,7 +1775,7 @@ with sync_playwright() as p:
     # AK-2 bis AK-5: was nach Abfrage und Formular gilt. Stand der Abfrage, Formular, Plan -> Aufrufe, Fläche, Zeile
     for os16 in ('android', 'ios'):
         voll16 = START16 if os16 == 'android' else IPHONE16; ohne16 = [x for x in voll16 if x != 'formular']
-        for was, stand16, form16, plan16, rufe, unten, zeile in [
+        for was, stand16, form16, plan16, rufe, unten, da16 in [
             ('AK-2: nach dem Formular nicht erlaubt', {}, dict(status='REQUIRED', canRequestAds=False), {}, ['abfrage', 'formular'], 'eigene Fläche', True),
             ('AK-2: nach der Abfrage nicht erlaubt, kein Formular da', dict(isConsentFormAvailable=False), {}, {}, ['abfrage'], 'eigene Fläche', True),
             ('AK-2: Status unbekannt, nicht erlaubt', dict(status='UNKNOWN', isConsentFormAvailable=False, privacyOptionsRequirementStatus='UNKNOWN'), {}, {}, ['abfrage'], 'eigene Fläche', False),
@@ -1784,7 +1785,7 @@ with sync_playwright() as p:
             ('AK-4: Einwilligung schon da', DARF16, {}, {}, ohne16, 'Banner', True),
             ('AK-4: keine Einwilligung nötig', dict(status='NOT_REQUIRED', canRequestAds=True, privacyOptionsRequirementStatus='NOT_REQUIRED'), {}, {}, ohne16, 'Banner', False),
             ('AK-5: Zeile fehlt bei UNKNOWN', dict(DARF16, privacyOptionsRequirementStatus='UNKNOWN'), {}, {}, ohne16, 'Banner', False)]:
-            fall16(f'WB-011, {was}, {os16}', ablauf16(rufe, unten, zeile), os=os16, stand=stand16, form=form16, plan=plan16)
+            fall16(f'WB-011, {was}, {os16}', ablauf16(rufe, unten, da16), os=os16, stand=stand16, form=form16, plan=plan16)
     def neu_gestartet(a): yield rufe16(a, ['abfrage'], 'erster Start'); a.add_init_script("delete window.plan16.abfrage;"); a.reload(); yield rufe16(a, START16, 'zweiter Start'); yield unten16(a, 'Banner', 'zweiter Start')
     fall16('WB-011, AK-3: Nach einer gescheiterten Abfrage fragt der nächste Start neu', neu_gestartet, plan={'abfrage': 'fehler'})
     # AK-6 bis AK-8: Das Formular aus den Einstellungen
@@ -1882,5 +1883,318 @@ with sync_playwright() as p:
         ('Banner lädt nach der Auswahl nicht neu', 'ads.neu = adShown || !!ads.lauf;', 'ads.neu = false;', wahl16(['abfrage', 'weg', 'banner'], 'Banner'), dict(stand=DARF16, plan=OFFEN16)), ('Premium zählt nur beim Anstoßen', "  if (isPremium()) return adShown ? 'weg' : '';", '', mittendrin('formular', IPHONE16[:2], IPHONE16[2:]), dict(os='ios', plan={'formular': 'wartet'})),
         ('zweites applyAds wartet nicht', "A && !ads.lauf ? adsSchritt() : ''", "A ? adsSchritt() : ''", mehrmals, dict(plan={x: 'wartet' for x in START16})), ('neues Banner kommt zu früh', "  if (ads.pause) return 'pause';\n", '', wahl16(['abfrage', 'weg', 'banner'], 'Banner'), dict(stand=DARF16, plan=OFFEN16))]
     for was, x, y, tun, o in ALT16: fall16('', tun, html=seite.replace(x, y), **o); ok(seite.count(x) == 1 and bool(letzte13) and 'abgebrochen' not in letzte13[0], f'WB-011, AK-14: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
+    # 17. Reihenfolge in Runde 1 ändern (WB-012)
+    # Runde1 führt neben dem Bildschirm eine eigene Liste mit Personen (Farbe, Kürzel, Name) in der gezeigten Reihenfolge. Außer bei Extrem gibt, wer darin unten steht.
+    BAU17 = """() => {
+      const karten = () => [...document.querySelectorAll('#app .pl, #app .exw')], text = e => e.textContent.replace(/\\s+/g, ' ').trim();
+      window.lage17 = () => ({ leute: karten().map(e => { const a = e.querySelector('.av'); return [a.style.background, a.textContent, e.querySelector('.nm b').textContent]; }), nr: karten().map(e => text(e.querySelector('.nm .badge:not(.dl):not(.or):not(.no)') || { textContent: '' })),
+        marke: karten().map((e, k) => e.querySelector('.badge.dl') ? k : -1).filter(k => k >= 0), gibt: text(document.querySelector('#app .gmeta .pill .gn')) });
+      window.satz17 = () => { const e = document.querySelector('#app .uhint'); if (!e || !e.textContent) return ''; const r = document.createRange(); r.selectNodeContents(e); const q = [...r.getClientRects()]; return text(e) + (q.length === 1 && q[0].left >= 0 && q[0].right <= innerWidth ? '' : ' (abgeschnitten)'); };
+      // Bleibt etwas abgehoben, verschoben oder in Arbeit?
+      window.rest17 = () => [...karten().filter(e => e.matches('.zug, .weicht') || !['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(e).transform)).map(e => 'verschoben: ' + e.querySelector('.nm b').textContent), ...(zug ? ['die Geste läuft noch'] : [])];
+      window.hoch17 = () => { const e = document.querySelector('#app .zug'); if (!e) return null; const s = getComputedStyle(e).boxShadow, a = karten().find(x => x !== e); return { name: e.querySelector('.nm b').textContent, sichtbar: s !== getComputedStyle(a).boxShadow && +getComputedStyle(e).zIndex > 0, oben: e.getBoundingClientRect().top }; };
+      window.reihe17 = () => karten().map(e => [e.getBoundingClientRect().top, e.querySelector('.nm b').textContent, e.matches('.zug')]).sort((a, b) => a[0] - b[0]); // so, wie es gerade aussieht
+      window.punkt17 = (k, wo) => { const e = karten()[k]; e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.querySelector(wo).getBoundingClientRect(); return [r.left + Math.min(r.width / 2, 30), r.top + r.height / 2]; };
+      window.grenzen17 = () => [0, document.querySelector('.nav').getBoundingClientRect().top];
+      window.knoepfe17 = () => [...document.querySelectorAll('#app [data-act]')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top + (e.closest('.nav') ? 0 : scrollY)), e.dataset.act === 'pass' || e.closest('.gmeta') ? 0 : Math.round(r.left)]; });
+      window.fenster17 = () => [...document.querySelectorAll('#layer .ordz')].map(e => [e.querySelector('.av').textContent, e.querySelector('.nm').firstChild.textContent, [...e.querySelectorAll('button')].map(b => b.dataset.act).join()]);
+    }"""
+    SATZ17 = 'Zum Umsortieren Namen gedrückt halten'
+    class Runde1:
+        """Ein Spiel in Runde 1. finger führt echte Berührungen, maus die Maus. Jeder Schritt vergleicht den Bildschirm mit der eigenen Liste."""
+        def __init__(s, pg, art='Klassik', n=4, namen=None, erster=0, pm=False, anlegen=True):
+            s.pg, s.art, s.n, s.f, s.ex, s.pm = pg, art, n, [], art.startswith('Extrem'), pm; pg.evaluate(BAU17); s.cdp = pg.context.new_cdp_session(pg)
+            if anlegen: waehle(pg, art, n, pm, namen or NAMEN[:n], erster); schalte(pg, akt('toggle', k='plusMinus'), pm) if ARTEN[art][0] in ('classic', 'jubi') else None; tippe(pg, akt('start'))
+            s.leute = pg.evaluate('lage17().leute'); s.geber = s.leute[erster] if s.ex else None
+            if anlegen: s.soll([x[2] for x in s.leute], (namen or NAMEN[:n]) if s.ex else [(namen or NAMEN[:n])[(erster + k) % n] for k in range(1, n + 1)], 'zu Beginn')
+        def soll(s, ist, soll, was):
+            if ist != soll: s.f.append(f'{was}: {ist} statt {soll}')
+        def pruef(s, was):
+            x = s.pg.evaluate('lage17()'); s.soll(x['leute'], s.leute, f'{was}, Reihenfolge'); s.soll(x['nr'], [''] * s.n if s.ex else [f'{k}.' for k in range(1, s.n + 1)], f'{was}, Nummern')
+            s.soll([x['gibt'], x['marke']], [s.geber[2], []] if s.ex else [s.leute[-1][2], [s.n - 1]], f'{was}, Geber'); s.soll(s.pg.evaluate('rest17()'), [], f'{was}, danach'); s.soll(s.pg.evaluate('ui.sheet'), None, f'{was}, offenes Fenster')
+        def finger(s, art, *punkte): s.cdp.send('Input.dispatchTouchEvent', {'type': art, 'touchPoints': [{'x': x, 'y': y, 'id': i} for i, (x, y) in enumerate(punkte)]})
+        def greif(s, k, wo='.nm', dauer=620): s.xy = s.pg.evaluate('([k, wo]) => punkt17(k, wo)', [k, wo]); s.pg.wait_for_timeout(60); s.finger('touchStart', s.xy); s.pg.wait_for_timeout(dauer)
+        def fuehre(s, dx, dy, schritte=8):
+            x, y = s.xy
+            for t in range(1, schritte + 1): s.finger('touchMove', (x + dx * t / schritte, y + dy * t / schritte)); s.pg.wait_for_timeout(16)
+            s.xy = [x + dx, y + dy]
+        def bis(s, ziel):
+            """Zieht die gegriffene Karte an den Platz ziel, am Rand wartet der Finger, bis die Seite weit genug gescrollt ist"""
+            o, u = s.pg.evaluate('grenzen17()')
+            for _ in range(400):
+                platz = [x[2] for x in s.pg.evaluate('reihe17()')].index(True)
+                if platz == ziel: return
+                s.xy[1] = max(o + 12, min(u - 12, s.xy[1] + (12 if ziel > platz else -12))); s.finger('touchMove', s.xy); s.pg.wait_for_timeout(16)
+            raise Abbruch(f'Platz {ziel + 1} nicht erreicht, die Karte liegt auf {platz + 1}')
+        def los(s): s.finger('touchEnd'); s.pg.wait_for_timeout(60)
+        def merke(s, von, nach): s.leute.insert(nach, s.leute.pop(von))
+        def zieh(s, von, nach, wo='.nm'):
+            s.greif(von, wo); h = s.pg.evaluate('hoch17()'); s.soll([h and h['name'], h and h['sichtbar']], [s.leute[von][2], True], f'Platz {von + 1} abgehoben')
+            s.bis(nach); s.los(); s.merke(von, nach); s.pruef(f'Platz {von + 1} auf {nach + 1} gezogen')
+        def fest(s, was):
+            """Etwas ist eingetragen: Halten und Ziehen bewirkt nichts, der Satz und der Eintrag im Menü sind weg"""
+            s.pg.evaluate(BAU17); s.soll([s.pg.evaluate('satz17()'), s.pg.evaluate('offen(store.game)')], ['', False], f'{was}: Satz und Stand'); vorher = s.pg.evaluate('lage17()')
+            for k in (0, s.n - 1): s.greif(k); s.soll(s.pg.evaluate('hoch17()'), None, f'{was}: Platz {k + 1} hebt sich ab'); s.fuehre(0, 90 if not k else -90); s.los(); s.pg.evaluate('() => { ui.sheet = null; renderLayer(); }')
+            s.soll(s.pg.evaluate('lage17()'), vorher, f'{was}: nach dem Ziehen'); tippe(s.pg, akt('menu')); s.soll(s.pg.locator('#layer ' + akt('ordnen')).count(), 0, f'{was}: Eintrag im Menü'); s.pg.evaluate('() => { ui.sheet = null; renderLayer(); }'); s.pg.context.clock.fast_forward(300)
+        def noch_offen(s, was): s.pg.evaluate(BAU17); s.soll([s.pg.evaluate('satz17()'), s.pg.evaluate('offen(store.game)')], [SATZ17, True], f'{was}: Satz und Stand')
+        def partie(s, runden=3, saat=70):
+            """Weiterspielen und getrennt nachrechnen. Reihenfolge und Geber jeder Runde folgen aus der eigenen Liste."""
+            p = Partie(s.pg, s.art, s.n, s.pm, 0, saat); platz = [x[2] for x in s.pg.evaluate('({ leute: store.game.players.map(p => [0, 0, p.name]) })')['leute']]; p.namen = platz
+            namen17 = [x[2] for x in s.leute]; p.erster = platz.index(s.geber[2] if s.ex else namen17[-1]); s.soll([platz[i] for i in p.folge(1)], namen17, 'Runde 1, erwartete Reihenfolge')
+            for r in range(runden):
+                gibt = namen17[(namen17.index(s.geber[2]) + r) % s.n] if s.ex else namen17[(r - 1) % s.n]
+                s.soll(s.pg.evaluate("document.querySelector('#app .gmeta .gn').textContent"), gibt, f'Runde {r + 1}, es gibt'); p.runde()
+            s.f += p.f
+    def runde17(was, tun, stand='{}', n=1, **o):
+        """Ein Ablauf. tun bekommt die Fenster und gibt die Fehler zurück."""
+        fall13('WB-012, ' + was if was else '', tun, stand, n, **o)
+    def ab17(*schritte, spiele=0, **o):
+        def tun(a):
+            t = Runde1(a, **o); t.pruef('zu Beginn')
+            for von, nach in schritte: t.zieh(von, nach)
+            if spiele: t.partie(spiele)
+            yield from t.f
+        return tun
+    # AK-1: abheben, folgen, Platz machen
+    def folgt(a):
+        t = Runde1(a); t.greif(3, dauer=250); yield soll13(a.evaluate('hoch17()'), None, 'nach 0,25 Sekunden abgehoben'); a.wait_for_timeout(450); h = a.evaluate('hoch17()'); yield soll13([h and h['name'], h and h['sichtbar']], ['Anna', True], 'nach 0,7 Sekunden abgehoben')
+        y0 = a.evaluate('scrollY'); t.fuehre(4, -90); h2 = a.evaluate('hoch17()'); weg = h['oben'] - h2['oben'] + y0 - a.evaluate('scrollY'); yield soll13(abs(weg - 90 + y0 - a.evaluate('scrollY')) <= 3, True, f'die Karte folgt dem Finger (90 px, Karte {weg})'); yield soll13([x[1] for x in a.evaluate('reihe17()')], ['Ben', 'Clara', 'Anna', 'Dora'], 'die anderen machen Platz')
+        t.fuehre(0, 90); yield soll13([x[1] for x in a.evaluate('reihe17()')], ['Ben', 'Clara', 'Dora', 'Anna'], 'und rücken zurück'); t.los(); t.pruef('am alten Platz abgelegt'); yield from t.f
+    runde17('AK-1: Die Karte hebt sich nach einer halben Sekunde ab, folgt dem Finger, die anderen machen Platz', folgt)
+    # AK-2 und AK-3
+    def dora_oben(a): t = Runde1(a); t.zieh(2, 0); yield from t.f; yield soll13([x[2] for x in a.evaluate('lage17().leute')], ['Dora', 'Ben', 'Clara', 'Anna'], 'untereinander')
+    runde17('AK-2: Dora ganz nach oben, Nummern, Farben und Kürzel stimmen', dora_oben)
+    def anna_oben(a): t = Runde1(a); t.zieh(3, 0); yield from t.f; x = a.evaluate('lage17()'); yield soll13([x['gibt'], x['marke'], x['leute'][3][2], a.locator('#app .badge.dl').count()], ['Dora', [3], 'Dora', 1], 'Geber')
+    runde17('AK-3: Anna von unten nach oben, Dora gibt', anna_oben)
+    for art in ('Jubiläum', 'Junior', 'Maximus', 'Einfarbig'): runde17(f'AK-3: Wer unten steht, gibt, {art}', ab17((3, 1), (0, 3), art=art, erster=2))
+    # AK-4: Eingetragen wird an der Karte mit dem Namen, nicht über den Platz im Speicher
+    def an_der_karte(a):
+        t = Runde1(a); t.zieh(2, 0); t.zieh(3, 1); karte = lambda name, x: f'#app .pl:has(.nm b:text-is("{name}")) ' + x
+        def frei17(wo): m = a.locator(wo); m.scroll_into_view_if_needed(); m.tap(); a.wait_for_timeout(50)
+        for name in ('Anna', 'Clara'): frei17(karte(name, akt('inc')))
+        tippe(a, akt('confirmbids')); frei17(karte('Anna', akt('inc'))); tippe(a, akt('score')); yield soll13({x[1]: x[2] for x in a.evaluate('ergebnis9().liste')}, {'Anna': 30, 'Ben': 20, 'Dora': 20, 'Clara': -10}, 'Punkte'); yield from t.f
+    runde17('AK-4: Punkte aus Runde 1 stehen bei der richtigen Person', an_der_karte)
+    for art, n, schritte in [('Klassik', 4, [(2, 0)]), ('Klassik', 3, [(0, 2), (1, 0)]), ('Jubiläum', 5, [(4, 0), (1, 3)]), ('Junior', 6, [(5, 2), (0, 4)]), ('Einfarbig', 4, [(3, 0)]), ('Maximus', 5, [(1, 4), (0, 2)]), ('Klassik', 10, [(9, 0), (0, 5)])]:
+        runde17(f'AK-4: Umsortiert und drei Runden gespielt, {art} mit {n} Spielern', ab17(*schritte, art=art, n=n, erster=1, spiele=3), thema='light' if n == 5 else 'dark')
+    # AK-5
+    def verboten17(a):
+        t = Runde1(a, pm=True); t.zieh(3, 1); t.zieh(0, 2); yield from t.f; zu = []; platz = a.evaluate("[...document.querySelectorAll('#app .pl')].map(e => e.querySelector('[data-act=\"pad\"]').dataset.i)")
+        for k, i in enumerate(platz): tippe(a, akt('pad', ctx='live', i=i, f='bids')); zu += [t.leute[k][2]] if a.evaluate("document.querySelector('#layer [data-act=\"padset\"][data-v=\"1\"]').disabled") else []; tippe(a, '#layer ' + akt('padset', v=0))
+        yield soll13([zu, t.leute[-1][2]], [['Dora'], 'Dora'], 'die 1 ist gesperrt bei'); yield soll13(a.locator('#app .pl .badge.or').count(), 1, 'Zahl der Hinweise „nicht 1“')
+    runde17('AK-5: Plus/Minus Eins sperrt die Zahl bei der Person, die unten steht', verboten17)
+    # AK-6: Wischen, kurz tippen, Knöpfe halten
+    def wischen17(a):
+        t = Runde1(a, n=10); vorher = a.evaluate('JSON.stringify(store.game)')
+        for wo in ('.nm', '.av', '.nm b'): t.greif(5, wo, 0); y = a.evaluate('scrollY'); t.fuehre(0, -150, 10); t.soll(a.evaluate('hoch17()'), None, 'beim Wischen abgehoben'); t.los(); a.wait_for_timeout(120); yield soll13(a.evaluate('scrollY') - y >= 100, True, f'Wischen über {wo} scrollt'); t.pruef(f'gewischt über {wo}')
+        t.greif(5, dauer=200); t.fuehre(0, -120, 10); a.wait_for_timeout(700); t.soll(a.evaluate('hoch17()'), None, 'nach dem Wischen liegen gelassen und abgehoben'); t.los(); t.pruef('erst gewartet, dann gewischt')
+        for dauer in (0, 60, 300): t.greif(2, dauer=dauer); t.los(); t.pruef(f'{dauer} ms getippt')
+        yield soll13(a.evaluate('JSON.stringify(store.game)'), vorher, 'Spielstand')
+        for act in ('dec', 'pad', 'inc'):
+            wo = '#app ' + akt(act, i=3); m = a.evaluate("s => { const e = document.querySelector(s); e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }", wo); t.finger('touchStart', m); a.wait_for_timeout(700); t.soll(a.evaluate('hoch17()'), None, f'{act} gehalten hebt ab'); t.los(); a.evaluate('() => { ui.sheet = null; renderLayer(); }'); t.soll(a.evaluate('lage17().leute'), t.leute, f'{act} gehalten'); a.context.clock.fast_forward(300)
+        tippe(a, '#app ' + akt('pad', i=3)); tippe(a, '#layer ' + akt('padset', v=0)); w = a.evaluate('store.game.rounds[0].bids[3]'); yield soll13(w, 0, 'Zahl'); tippe(a, '#app ' + akt('inc', i=3)); yield soll13(a.evaluate('store.game.rounds[0].bids[3]'), 1, 'Plus'); yield from t.f
+    runde17('AK-6: Wischen scrollt, Tippen und gehaltene Knöpfe sortieren nichts um', wischen17)
+    # AK-7: Jede Art, etwas einzutragen, macht die Reihenfolge fest. Was nichts einträgt, lässt sie offen.
+    def eintrag(*tipps, **o):
+        def tun(a):
+            t = Runde1(a, **o); t.noch_offen('vorher')
+            for x in tipps: tippe(a, x)
+            t.fest('nach dem Eintrag'); lade(a); helfer13(a, False); t.cdp = a.context.new_cdp_session(a); t.fest('nach dem Neuladen')
+            tippe(a, akt('home')); tippe(a, akt('newgame')); tippe(a, akt('home')); tippe(a, akt('resumepaused', k=0)); t.fest('unterbrochen und fortgesetzt'); yield from t.f
+        return tun
+    PLUS, MINUS, NULL17 = '#app ' + akt('inc', i=2), '#app ' + akt('dec', i=2), ['#app ' + akt('pad', i=1), '#layer ' + akt('padset', v=0)]
+    TIPP17 = ['#app ' + akt('pass', i=1), akt('passshow'), akt('passset', v=0)]
+    for was, tipps, o in [('Plus', [PLUS], {}), ('Plus und wieder auf 0', [PLUS, MINUS], {}), ('in der Auswahl 0 gewählt', NULL17, {}), ('Vorhersagen fertig und zurück', [akt('confirmbids'), akt('backbids')], {}), ('verdeckter Tipp 0', TIPP17, dict(art='Verdeckter Tipp')), ('geheimer Tipp 0', TIPP17, dict(art='Geheime Vorhersage')),
+        ('Extrem, erstes Siegel und zurück', ['#app ' + akt('inc', i=1, f='w'), '#app ' + akt('dec', i=1, f='w')], dict(art='Extrem')), ('Extrem, Schwarzmagier gewählt und abgewählt', ['#app ' + akt('mage', i=0)] * 2, dict(art='Extrem')), ('Extrem, Siegel 0 in der Auswahl', ['#app ' + akt('pad', i=0, f='c'), '#layer ' + akt('padset', v=0)], dict(art='Extrem'))]: runde17(f'AK-7: Fest nach: {was}', eintrag(*tipps, **o))
+    def spaeter17(a):
+        t = Runde1(a); t.zieh(1, 0); p = Partie(a, 'Klassik', 4, saat=71); p.namen = a.evaluate('store.game.players.map(p => p.name)'); p.runde(); t.leute = a.evaluate('lage17().leute'); t.fest('Runde 2, noch nichts angesagt'); yield from t.f + p.f
+    runde17('AK-7: In Runde 2 geht es nicht mehr', spaeter17)
+    def zaehlt_nicht(a):
+        t = Runde1(a); schritte = [('Minus bei 0', [MINUS]), ('Auswahl geöffnet und geschlossen', ['#app ' + akt('pad', i=1)]), ('Trumpf gewählt', [akt('trump'), '#layer ' + akt('settrump', v='red')]), ('Menü und Tabelle angesehen', [akt('tab', v='table'), akt('tab', v='round')])]
+        for was, tipps in schritte: [tippe(a, x) for x in tipps]; a.evaluate('() => { ui.sheet = null; renderLayer(); }'); a.context.clock.fast_forward(300); t.noch_offen(was)
+        t.zieh(0, 3); yield soll13(a.evaluate('store.game.rounds[0].trump'), 'red', 'Trumpf bleibt'); yield from t.f
+    runde17('AK-7: Minus bei 0, abgebrochene Auswahl und Trumpf zählen nicht als Eintrag', zaehlt_nicht)
+    def abgebrochen17(a): t = Runde1(a, art='Verdeckter Tipp'); tippe(a, '#app ' + akt('pass', i=1)); tippe(a, '#layer ' + akt('close')); t.noch_offen('Übergabe abgebrochen'); t.zieh(3, 0); yield from t.f
+    runde17('AK-7: Eine abgebrochene Übergabe zählt nicht als Eintrag', abgebrochen17)
+    # AK-8: Der Satz ist ganz zu lesen, nach dem Eintrag springt nichts
+    def satz(tipps, **o):
+        def tun(a):
+            t = Runde1(a, **o); t.noch_offen('offen'); yield soll13(a.evaluate("(() => { const s = document.querySelector('#app .uhint').getBoundingClientRect(), k = document.querySelector('#app .pl, #app .exw').getBoundingClientRect(); return s.bottom <= k.top; })()"), True, 'der Satz steht frei über der Liste')
+            vorher = a.evaluate('knoepfe17()')
+            for x in tipps: tippe(a, x)
+            a.context.clock.fast_forward(300); yield soll13(a.evaluate('satz17()'), '', 'Satz danach'); yield soll13(a.evaluate('knoepfe17()'), vorher, 'Lage der Knöpfe'); yield from t.f
+        return tun
+    for br in (390, 320):
+        for was, tipps, o in [('Plus', [PLUS], {}), ('Plus/Minus Eins', [PLUS], dict(pm=True)), ('0 gewählt', NULL17, dict(n=10)), ('verdeckter Tipp', TIPP17, dict(art='Verdeckter Tipp')), ('Extrem', ['#app ' + akt('inc', i=1, f='c')], dict(art='Extrem'))]: runde17(f'AK-8: Satz lesbar, danach springt nichts: {was}, {br} px', satz(tipps, **o), breite=br)
+    # AK-9: Weite Wege mit Mitscrollen, mit Werbefläche. Danach liegt die Karte frei.
+    def weit17(art, n):
+        def tun(a):
+            t = Runde1(a, art=art, n=n)
+            for von, nach in [(n - 1, 0), (0, n - 1), (n // 2, 0), (1, n - 1), (n - 1, n // 2)]:
+                rand = nach in (0, n - 1); t.greif(von); t.bis(nach)
+                if rand: a.wait_for_timeout(700); t.soll([x[2] for x in a.evaluate('reihe17()')].index(True), nach, f'{von + 1} auf {nach + 1}, am Rand gewartet')
+                t.los(); t.merke(von, nach); t.pruef(f'{von + 1} auf {nach + 1}')
+                if rand: t.soll(a.evaluate("k => { const r = [...document.querySelectorAll('#app .pl, #app .exw')][k].getBoundingClientRect(); return r.top >= 0 && r.bottom <= document.querySelector('.nav').getBoundingClientRect().top; }", nach), True, f'{von + 1} auf {nach + 1}: die Karte liegt ganz frei')
+            yield from t.f
+        return tun
+    for br, ho in [(390, 844), (320, 568), (844, 390)]: runde17(f'AK-9: Zehn Spieler, jeder Platz erreichbar, {br} x {ho}', weit17('Klassik', 10), breite=br, hoehe=ho)
+    runde17('AK-9: Extrem mit fünf Spielern, 320 x 568', weit17('Extrem', 5), breite=320, hoehe=568)
+    # AK-10: Jeder Abbruch stellt alles zurück, auch was danach noch vom Finger kommt, ändert nichts. Der nächste Versuch geht.
+    def abbruch(wie, zurueck=None):
+        def tun(a):
+            t = Runde1(a); vorher = a.evaluate('JSON.stringify(store)')
+            for warten in (True, False):  # während des Ziehens und noch beim Halten
+                t.greif(3, dauer=620 if warten else 200)
+                if warten: t.fuehre(0, -140); t.soll(bool(a.evaluate('hoch17()')), True, 'vorher abgehoben')
+                wie(a, t); a.wait_for_timeout(60); t.soll(a.evaluate('rest17()'), [], 'gleich nach dem Abbruch'); a.wait_for_timeout(500); None if wie is anruf else t.los(); zurueck and zurueck(a); a.wait_for_timeout(100); t.pruef('nach dem Abbruch'); t.soll(a.evaluate('JSON.stringify(store)'), vorher, 'Speicher')
+            t.zieh(3, 0); yield from t.f
+        return tun
+    def zweiter(a, t): t.finger('touchStart', t.xy, [t.xy[0] + 90, 500]); a.wait_for_timeout(40); t.finger('touchMove', t.xy, [t.xy[0] + 90, 480])
+    def app_weg(a, t): a.evaluate("() => { window.weg = true; document.dispatchEvent(new Event('visibilitychange')); }")
+    def anruf(a, t): t.finger('touchCancel')
+    def app_da(a): a.evaluate("() => { window.weg = false; document.dispatchEvent(new Event('visibilitychange')); }")
+    runde17('AK-10: Zweiter Finger bricht ab', abbruch(zweiter)); runde17('AK-10: App-Wechsel bricht ab', abbruch(app_weg, app_da)); runde17('AK-10: Anruf bricht ab', abbruch(anruf))
+    runde17('AK-10: Fenster verliert den Fokus', abbruch(lambda a, t: a.evaluate("() => { window.dispatchEvent(new Event('blur')); }"))); runde17('AK-10: Drehen bricht ab', abbruch(lambda a, t: a.set_viewport_size({'width': 844, 'height': 390}), lambda a: a.set_viewport_size({'width': 390, 'height': 844})))
+    # AK-11 und AK-12: das Fenster, mit dem Finger, mit der Tastatur und so, wie ein Vorleseprogramm es liest
+    def zeilen17(t): n = t.n; return [[x[1], x[2], 'runter' if not k else 'hoch' if k == n - 1 else 'hoch,runter'] for k, x in enumerate(t.leute)]
+    def fenster_auf(a): tippe(a, akt('menu')); tippe(a, '#layer ' + akt('ordnen'))
+    def fenster17(**o):
+        def tun(a):
+            t = Runde1(a, **o); fenster_auf(a); n = t.n; yield soll13(a.evaluate('fenster17()'), zeilen17(t), 'Fenster zu Beginn')
+            for act, k in [('hoch', n - 1), ('hoch', 1), ('runter', 0), ('runter', n - 2), ('hoch', n - 2)]:
+                tippe(a, '#layer ' + akt(act, k=k)); t.merke(k, k + (-1 if act == 'hoch' else 1)); yield soll13(a.evaluate('fenster17()'), zeilen17(t), f'{act} auf Platz {k + 1}')
+            tippe(a, '#layer ' + akt('close') + '.btn'); a.context.clock.fast_forward(300); t.pruef('nach dem Schließen'); t.zieh(0, n - 1); fenster_auf(a); yield soll13(a.evaluate('fenster17()'), zeilen17(t), 'nach dem Ziehen'); yield from t.f
+        return tun
+    for o in [{}, dict(n=3), dict(n=10), dict(art='Extrem', erster=2), dict(art='Junior', n=6)]: runde17(f'AK-11: Fenster „Reihenfolge ändern“ wirkt wie das Ziehen {o or ""}', fenster17(**o), breite=320 if o.get('n') == 10 else 390)
+    def tastatur(a):
+        t = Runde1(a); a.keyboard.press('Tab'); a.focus('#app ' + akt('menu')); a.keyboard.press('Enter'); a.focus('#layer ' + akt('ordnen')); a.keyboard.press('Enter'); yield soll13(a.evaluate('document.activeElement.textContent'), 'Reihenfolge ändern', 'Fokus nach dem Öffnen')
+        name = lambda: a.evaluate("[document.activeElement.getAttribute('aria-label'), document.getElementById('ansage').textContent]"); a.get_by_role('button', name='Nach oben: Dora').focus()
+        for k, soll in [(2, ['Nach oben: Dora', 'Dora, Platz 2 von 4']), (1, ['Nach unten: Dora', 'Dora, Platz 1 von 4'])]: a.keyboard.press('Enter'); t.merke(k, k - 1); yield soll13(name(), soll, 'Fokus und Ansage')
+        for k in (0, 1, 2): a.keyboard.press('Space'); t.merke(k, k + 1); yield soll13(name(), [f'Nach {"unten" if k < 2 else "oben"}: Dora', f'Dora, Platz {k + 2} von 4'], 'Fokus und Ansage')
+        yield soll13([a.get_by_role('button', name=re.compile('^Nach (oben|unten): ')).count(), a.get_by_role('status').count() >= 1], [6, True], 'Knöpfe mit Namen, Ansage als Statusmeldung')
+        yield soll13(a.evaluate("[...document.querySelectorAll('#layer .ordz button')].filter(e => { const r = e.getBoundingClientRect(); return r.width < 44 || r.height < 44; }).length"), 0, 'Knöpfe unter 44 px'); a.evaluate('() => { ui.sheet = null; renderLayer(); }'); a.context.clock.fast_forward(300); t.pruef('danach'); yield from t.f
+    runde17('AK-12: Mit der Tastatur: Name, Ansage und Fokus bleiben bei der Person', tastatur)
+    def im_bild(a):
+        t = Runde1(a, n=10); fenster_auf(a)
+        for k in range(9): tippe(a, '#layer ' + akt('runter', k=k)); yield soll13(a.evaluate("k => { const r = document.querySelectorAll('#layer .ordz')[k].getBoundingClientRect(); return r.top >= 0 && r.bottom <= document.getElementById('adbar').getBoundingClientRect().top; }", k + 1), True, f'Platz {k + 2} zu sehen')
+    runde17('AK-12: Die Person bleibt im Fenster zu sehen, zehn Spieler, 320 x 568', im_bild, breite=320, hoehe=568)
+    # AK-13
+    def handy17(art):
+        def tun(a):
+            t = Runde1(a, art=art); t.zieh(3, 0); t.zieh(1, 3)
+            for x in t.leute:
+                m = a.locator(f'#app .pl:has(.nm b:text-is("{x[2]}")) [data-act="pass"]'); i = m.get_attribute('data-i'); tippe(a, '#app ' + akt('pass', i=i)); yield soll13(a.locator('#layer h2').inner_text(), f'Handy an {x[2]}', 'Übergabe'); tippe(a, akt('passshow')); tippe(a, akt('passset', v=1 if x[2] == 'Clara' else 0))
+            yield soll13({p[0]: p[1] for p in a.evaluate('store.game.players.map((p, i) => [p.name, store.game.rounds[0].bids[i]])')}, {'Anna': 0, 'Ben': 0, 'Clara': 1, 'Dora': 0}, 'Tipps'); yield from t.f
+        return tun
+    for art in ('Verdeckter Tipp', 'Geheime Vorhersage'): runde17(f'AK-13: {art}, das Handy geht an den richtigen Namen', handy17(art)); runde17(f'AK-13: {art}, umsortiert und gespielt', ab17((0, 3), (1, 0), art=art, n=5, spiele=3))
+    # AK-14
+    for n, erster, schritte in [(4, 0, [(3, 0)]), (4, 2, [(2, 0), (3, 1)]), (3, 1, [(0, 2)]), (5, 4, [(4, 1), (0, 4)])]: runde17(f'AK-14: Extrem mit {n} Spielern, {NAMEN[erster]} bleibt Geber, danach reihum', ab17(*schritte, art='Extrem', n=n, erster=erster, spiele=3))
+    # AK-15
+    def neu_geladen(netz):
+        def tun(a):
+            t = Runde1(a); t.zieh(2, 0)
+            if not netz: a.evaluate('navigator.serviceWorker.ready.then(() => true)'); lade(a); a.context.set_offline(True)
+            for von, nach in [(3, 1), (0, 2)]: lade(a); helfer13(a, False); a.evaluate(BAU17); t.cdp = a.context.new_cdp_session(a); t.pruef('nach dem Laden'); t.noch_offen('nach dem Laden'); t.zieh(von, nach)
+            yield from t.f
+        return tun
+    runde17('AK-15: Neu geladen, die Reihenfolge ist da und lässt sich weiter ändern', neu_geladen(True)); runde17('AK-15: Offline gestartet, dasselbe', neu_geladen(False))
+    # AK-16: Spiele aus 1.3.12 kennen den Merker nicht. Laden ändert nichts an ihnen, offen ist nur Runde 1 mit lauter Nullen.
+    ALT17 = """(() => { const neu = (nr, o, f) => { const g = partie(nr, { namen: ['Anna', 'Ben', 'Clara', 'Dora'], ...o, laeuft: true, runden: 1 }); g.rounds = [newRound(g, 0)]; g.current = 0; g.bidMode = (o || {}).bid || 'open'; if (f) f(g.rounds[0], g); return g; };
+      return { offen: [neu(1), neu(2, { edition: 'jubi' }), neu(3, { edition: 'junior' }), neu(4, { edition: 'extreme' }), neu(5, { bid: 'hidden' }), neu(6, {}, rd => { rd.trump = 'red'; }), neu(7, { mode: 'maximus' })],
+        fest: [neu(11, {}, rd => { rd.bids[1] = 1; }), neu(12, {}, rd => { rd.phase = 'tricks'; rd.tricks = [0, 0, 0, 0]; }), neu(13, {}, rd => { rd.tricks = [0, 0, 0, 0]; }), neu(14, { bid: 'hidden' }, rd => { rd.tipped[2] = true; }), neu(15, { bid: 'secret' }, rd => { rd.tipped[0] = true; }),
+          neu(16, { edition: 'extreme' }, rd => { rd.ex.w[2] = 1; }), neu(17, { edition: 'extreme' }, rd => { rd.ex.mage = 0; }), partie(18, { laeuft: true, runden: 1 }), partie(19, { edition: 'extreme', laeuft: true, runden: 2 })] }; })()"""
+    def alte(a):
+        alle = a.evaluate(ALT17); f = []
+        for art in ('offen', 'fest'):
+            for g in alle[art]:
+                a.evaluate("g => localStorage.setItem('wizard-block-v1', JSON.stringify({ ...store, history: [partie(90), partie(91, { edition: 'extreme' })], paused: [partie(92, { laeuft: true })], game: g }))", g); vorher = sp13(a); helfer13(a); jetzt = sp13(a)
+                f.append(soll13([jetzt[x] for x in ('game', 'paused', 'history')] == [vorher[x] for x in ('game', 'paused', 'history')], True, f'{g["id"]}: nach dem Laden unverändert')); f.append(soll13(a.evaluate('offen(store.game)'), art == 'offen', f'{g["id"]}: offen'))
+        for g in alle['offen'][:5]:
+            a.evaluate("g => localStorage.setItem('wizard-block-v1', JSON.stringify({ ...store, game: g }))", g); helfer13(a); t = Runde1(a, 'Extrem' if g['edition'] == 'extreme' else 'Klassik', 4, anlegen=False); t.geber = t.leute[0] if t.ex else None; t.zieh(3, 1); f += t.f
+        for g in alle['fest'][:2] + alle['fest'][5:7]: a.evaluate("g => localStorage.setItem('wizard-block-v1', JSON.stringify({ ...store, game: g }))", g); helfer13(a); t = Runde1(a, n=4, anlegen=False); t.fest(g['id']); f += t.f
+        yield from f
+    runde17('AK-16: Spiele aus der Version davor: unverändert, offen nur in Runde 1 mit lauter Nullen', alte)
+    # Randfälle
+    def liegt(a):
+        t = Runde1(a); vorher = a.evaluate('JSON.stringify(store)'); a.evaluate("() => { window.geklickt = 0; document.addEventListener('click', () => geklickt++, true); }")
+        t.greif(1); t.los(); t.pruef('gehalten und losgelassen'); t.greif(1); t.fuehre(0, 60); t.fuehre(0, -60); t.los(); t.pruef('zurückgelegt'); yield soll13([a.evaluate('JSON.stringify(store)') == vorher, a.evaluate('geklickt')], [True, 0], 'Speicher gleich, kein Tipp ausgelöst'); yield from t.f
+    runde17('Halten ohne Bewegung und Zurücklegen ändern nichts', liegt)
+    def woanders(a):
+        t = Runde1(a); a.evaluate("() => { window.geklickt = 0; document.addEventListener('click', () => geklickt++, true); }")
+        for wo, von in [('#app ' + akt('inc', i=1), 0), ('#app .val', 2), ('#adbar', 1), ('#app ' + akt('confirmbids'), 0)]:
+            t.greif(von); m = a.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left + r.width / 2, Math.min(r.top + r.height / 2, innerHeight - 5)]; }", wo); t.fuehre(m[0] - t.xy[0], m[1] - t.xy[1]); a.wait_for_timeout(700); ziel = [x[2] for x in a.evaluate('reihe17()')].index(True); t.los(); t.merke(von, ziel); t.pruef(f'über {wo} losgelassen')
+        t.greif(0); t.fuehre(280, 90); ziel = [x[2] for x in a.evaluate('reihe17()')].index(True); t.los(); t.merke(0, ziel); t.pruef('neben der Liste losgelassen'); yield soll13([a.evaluate('geklickt'), a.evaluate('store.game.rounds[0].bids')], [0, [0] * 4], 'kein Knopf ausgelöst'); yield from t.f
+    runde17('Über Plus, Zahl, Werbefläche, Knopf und neben der Liste losgelassen: der nächste Platz gilt', woanders)
+    runde17('Gleiche Namen: Person, Farbe und Kürzel bleiben zusammen', ab17((3, 0), (2, 1), (0, 3), namen=['Anna', 'Anna', 'Dora', 'Anna']))
+    runde17('Lange Namen, 320 px', ab17((3, 0), (1, 3), namen=['Maximiliane-Sofi', 'Bartholomäus-Jan', 'WWWWWWWWWWWWWWWW', 'Friederike-Luise'], pm=True), breite=320)
+    def hellsehen17(a): waehle(a, 'Klassik', 4, namen=NAMEN[:4]); schalte(a, akt('toggle', k='hellsehen'), True); tippe(a, akt('start')); t = Runde1(a, anlegen=False); t.noch_offen('Hellsehen'); t.zieh(3, 0); yield from t.f
+    runde17('Hellsehen', hellsehen17)
+    def am_kreis(a): t = Runde1(a); t.zieh(3, 0, '.av'); t.zieh(0, 2, '.nm > span'); yield from t.f
+    runde17('Auch der Farbkreis und die Zeile unter dem Namen lassen sich greifen', am_kreis)
+    def gemischt(saat, art, n):
+        def tun(a):
+            z = Zufall(saat); t = Runde1(a, art=art, n=n, erster=z.bis(n - 1))
+            for k in range(16):
+                von, nach = z.bis(n - 1), z.bis(n - 1)
+                if z.bis(2): t.zieh(von, nach)
+                elif von: fenster_auf(a); tippe(a, '#layer ' + akt('hoch', k=von)); t.merke(von, von - 1); tippe(a, '#layer ' + akt('close') + '.btn'); a.context.clock.fast_forward(300); t.pruef('im Fenster nach oben')
+                if t.f: yield f'Schritt {k + 1}: ' + t.f[0]; return
+            t.partie(2, saat); yield from t.f
+        return tun
+    for saat, art, n in [(1, 'Klassik', 5), (2, 'Extrem', 5), (3, 'Jubiläum', 7)]: runde17(f'16 zufällige Schritte, ziehen und Fenster gemischt, {art} mit {n} Spielern', gemischt(saat, art, n))
+    def revanche17(a):
+        t = Runde1(a); t.zieh(3, 0); t.partie(1); namen17 = [x[2] for x in t.leute]; menue13(a, 'finishnow', 'dofinish'); tippe(a, '#app ' + akt('rematch')); x = a.evaluate('lage17()'); yield soll13(x['gibt'], namen17[0], 'es gibt die nächste Person'); r = Runde1(a, anlegen=False); r.noch_offen('Revanche'); r.zieh(2, 0); r.partie(2, 77); yield from t.f + r.f
+    runde17('Revanche: Runde 1 ist wieder offen', revanche17)
+    def maus17(a):
+        t = Runde1(a)
+        def zug17(von, nach, warten=620):
+            x, y = a.evaluate("k => punkt17(k, '.nm')", von); a.mouse.move(x, y); a.mouse.down(); a.wait_for_timeout(warten)
+            for _ in range(60):
+                r = [q[2] for q in a.evaluate('reihe17()')]
+                if True not in r or r.index(True) == nach: break
+                y += 10 if nach > r.index(True) else -10; a.mouse.move(x, y); a.wait_for_timeout(16)
+        zug17(3, 1); a.mouse.up(); a.wait_for_timeout(60); t.merke(3, 1); t.pruef('mit der Maus gezogen'); x, y = a.evaluate("k => punkt17(k, '.nm')", 0); a.mouse.move(x, y); a.mouse.down(); a.mouse.move(x, y + 80); a.wait_for_timeout(700); a.mouse.up(); t.pruef('ohne Halten gezogen'); zug17(0, 2); a.keyboard.press('Escape'); t.soll(a.evaluate('rest17()'), [], 'nach Escape'); a.mouse.up(); t.pruef('mit Escape abgebrochen'); yield from t.f
+    runde17('Maus am Rechner: Halten und Ziehen, Escape bricht ab', maus17, breite=1000, hoehe=800)
+    def bewegt(a):
+        a.emulate_media(reduced_motion='no-preference'); t = Runde1(a); a.wait_for_timeout(900)
+        for von, nach in [(3, 0), (0, 2), (1, 3)]: t.greif(von); t.bis(nach); a.wait_for_timeout(250); t.los(); a.wait_for_timeout(350); t.merke(von, nach); t.pruef(f'{von + 1} auf {nach + 1}')
+        yield from t.f
+    runde17('Mit Bewegung: Die Karten gleiten an ihren Platz und liegen dann richtig', bewegt)
+    def zoom17(a):
+        a.evaluate("() => document.querySelector('meta[name=viewport]').setAttribute('content', 'width=device-width, initial-scale=1, viewport-fit=cover')"); t = Runde1(a); x, y = a.evaluate("k => punkt17(k, '.nm')", 1); schnell(a, [(x, y)] * 3, 60); t.pruef('dreimal schnell getippt'); yield soll13(round(a.evaluate('visualViewport.scale'), 1), 1.0, 'Zoom nach dem Doppeltipp')
+        finger(a, [(x + 60, y, -50, 0), (x + 90, y, 80, 0)]); yield soll13(a.evaluate('visualViewport.scale') > 1.3, True, 'zwei Finger auf den Namen zoomen'); yield soll13(a.evaluate('rest17()'), [], 'danach'); yield from t.f
+    runde17('Doppelt tippen auf einen Namen zoomt nicht, zwei Finger zoomen weiter', zoom17)
+    # Zweites Fenster (WB-009): Was dort eingetragen ist, gilt. klick17 bedient das andere Fenster, ohne dass dieses den Fokus verliert.
+    def klick17(pg, wo): pg.evaluate('s => { document.querySelector(s).click(); }', wo)
+    def nebenher(taub, im_fenster):
+        def tun(a, z):
+            t = Runde1(a); warte13(z, "!!store.game && store.game.players.length === 4"); tippe(z, akt('resume')); z.evaluate(BAU17); z.evaluate('t => { window.taub = t; }', taub); s = Runde1(z, anlegen=False)
+            if im_fenster: fenster_auf(z)
+            else: s.greif(3); s.fuehre(0, -140); s.soll(bool(z.evaluate('hoch17()')), True, 'abgehoben')
+            klick17(a, PLUS); vorher = sp13(a)['game']
+            if not taub: warte13(z, 'store.game.fest === true'); yield soll13([z.evaluate('ui.sheet'), z.evaluate('rest17()')], [None, []], 'Fenster zu, nichts abgehoben')
+            if im_fenster and taub: tippe(z, '#layer ' + akt('hoch', k=2))
+            elif not im_fenster: s.los()
+            z.wait_for_timeout(100); yield soll13([sp13(z)['game'] == vorher, z.evaluate('store.game.rounds[0].bids[2]')], [True, 1], 'der Stand von dort gilt'); yield soll13(meldung13(z) != '' if taub or im_fenster else True, True, 'eine Meldung sagt es'); ruhig13(z); s.fest('danach'); yield from t.f + s.f
+        return tun
+    for taub in (False, True):
+        for im in (False, True): runde17(f'Zweites Fenster trägt etwas ein, {"„Reihenfolge ändern“ ist offen" if im else "während hier gezogen wird"}{", erst beim Loslassen bemerkt" if taub else ""}', nebenher(taub, im), n=2)
+    def auswahl_offen(a, z):
+        t = Runde1(a); warte13(z, '!!store.game'); tippe(z, akt('resume')); tippe(z, '#app ' + akt('pad', i=2)); wer = z.locator('#layer h3').inner_text(); t.zieh(1, 0); z.bring_to_front(); warte13(z, '!ui.sheet'); yield soll13([wer, 'Auswahl ist geschlossen' in meldung13(z), sp13(z)['game']['rounds'][0]['bids']], ['Clara', True, [0] * 4], 'Auswahl'); yield from t.f
+    runde17('Zweites Fenster sortiert um, während hier eine Zahl gewählt wird: Die Auswahl schließt sich', auswahl_offen, n=2)
+    # Bilder für die Übergabe
+    if BILDER:
+        for th in ('dark', 'light'):
+            for br, ho, art, n in [(390, 844, 'Klassik', 4), (320, 568, 'Klassik', 4), (390, 844, 'Extrem', 4), (320, 568, 'Extrem', 4), (320, 568, 'Klassik', 10)]:
+                def fotos17(a):
+                    foto = lambda nr: (a.wait_for_timeout(350), a.screenshot(path=str(BILDER / f'wb012_{th}_{br}_{art.lower()}{n}_{nr}.png'))); t = Runde1(a, art=art, n=n); a.evaluate("() => scrollTo(0, document.querySelector('#app .uhint').offsetTop - 60)"); foto('1_offen'); t.greif(n - 1); t.bis(1); foto('2_ziehen'); t.los(); t.merke(n - 1, 1); foto('3_losgelassen')
+                    fenster_auf(a); foto('4_fenster'); tippe(a, '#layer ' + akt('close') + '.btn'); a.context.clock.fast_forward(300); tippe(a, '#app ' + akt('inc', i=1)); a.evaluate("() => scrollTo(0, document.querySelector('#app .uhint').offsetTop - 60)"); foto('5_eingetragen'); yield from t.f
+                runde17(f'Bilder, {art} mit {n}, {br} px, {th}', fotos17, breite=br, hoehe=ho, thema=th)
+    # AK-17: Gegenproben. Jede stellt einen Fehler her und muss auffallen.
+    def nur_wischen(a): t = Runde1(a, n=10); t.greif(5, dauer=0); t.fuehre(0, -150, 10); t.soll(a.evaluate('hoch17()'), None, 'beim Wischen abgehoben'); t.los(); a.wait_for_timeout(120); t.pruef('gewischt'); yield from t.f
+    SPERRE17 = "  if (g.fest || g.current !== 0 || g.rounds.length > 1 || rd.done || rd.phase === 'tricks') return false;"
+    GEGEN17 = [('ohne Sperre nach dem ersten Eintrag', SPERRE17, '  return true;', eintrag(PLUS)), ('eine gewählte 0 zählt nicht als Eintrag', 'if (g.fest || ', 'if (', eintrag(*NULL17)), ('die Marke „Geber“ bleibt bei der Person', "if (g.edition === 'extreme') reihe(", 'if (true) reihe(', anna_oben), ('schon ein Wischen sortiert um', 'HALTEN = 450', 'HALTEN = 0', nur_wischen),
+        ('der Geber wechselt bei Extrem', "  if (g.edition === 'extreme') reihe(g, ps => ps.splice(0, ps.length, ...leute));", "  if (g.edition === 'extreme') g.players.splice(0, leute.length, ...leute);", ab17((3, 0), art='Extrem')), ('kein Mitscrollen', "if (ziel !== y) window.scrollTo({ top: ziel, behavior: 'instant' });", '', weit17('Klassik', 10)),
+        ('zweiter Finger bricht nicht ab', 'if (e.touches.length > 1) zugWeg();', '', abbruch(zweiter)), ('Zeile verschwindet nach dem Eintrag', "satz = r ? '' :", "satz = r || !frei ? '' :", satz([PLUS]))]
+    for was, x, y, tun in GEGEN17: runde17('', tun, html=seite.replace(x, y)); ok(seite.count(x) == 1 and bool(letzte13) and ('abgebrochen' not in letzte13[0] or was == 'kein Mitscrollen'), f'WB-012, AK-17: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
