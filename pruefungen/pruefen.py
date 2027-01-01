@@ -2,7 +2,7 @@
 """Prüfungen für Stichblock (Repository wizard-block). Aufruf: python3 pruefungen/pruefen.py [--bilder ORDNER]
 Startet die App lokal, spielt sie in der Handyansicht durch und meldet jeden Fehler. Ende mit 0 heißt alles grün.
 Braucht: pip install playwright (ab 1.45) und Google Chrome oder Chromium. Dauert rund zwanzig Minuten."""
-import functools, http.server, json, os, re, shutil, sys, threading
+import base64, functools, http.server, json, os, re, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 ROOT = Path(__file__).resolve().parent.parent
@@ -2196,5 +2196,128 @@ with sync_playwright() as p:
         ('der Geber wechselt bei Extrem', "  if (g.edition === 'extreme') reihe(g, ps => ps.splice(0, ps.length, ...leute));", "  if (g.edition === 'extreme') g.players.splice(0, leute.length, ...leute);", ab17((3, 0), art='Extrem')), ('kein Mitscrollen', "if (ziel !== y) window.scrollTo({ top: ziel, behavior: 'instant' });", '', weit17('Klassik', 10)),
         ('zweiter Finger bricht nicht ab', 'if (e.touches.length > 1) zugWeg();', '', abbruch(zweiter)), ('Zeile verschwindet nach dem Eintrag', "satz = r ? '' :", "satz = r || !frei ? '' :", satz([PLUS]))]
     for was, x, y, tun in GEGEN17: runde17('', tun, html=seite.replace(x, y)); ok(seite.count(x) == 1 and bool(letzte13) and ('abgebrochen' not in letzte13[0] or was == 'kein Mitscrollen'), f'WB-012, AK-17: {was}: fällt auf ({(letzte13 or ["nichts"])[0][:110]})')
+    # 18. Plus und Minus sitzen mittig (WB-013)
+    # Gemessen wird am Bildschirmfoto in vierfacher Auflösung: Wo liegt das gezeichnete Zeichen, wo die Mitte des Knopfs? Das hängt an keiner Angabe im Code.
+    ZU18 = .75  # so weit darf die Mitte danebenliegen, Browser runden Flächen auf ganze Punkte
+    BAU18 = """() => {
+      window.knoepfe18 = () => [...document.querySelectorAll((document.querySelector('#layer .ov') ? '#layer' : '#app') + ' .stp button:not(.val)')];
+      window.hin18 = k => { const e = knoepfe18()[k]; e.scrollIntoView({ block: 'center', behavior: 'instant' }); return kasten18(k); };
+      window.kasten18 = k => { const e = knoepfe18()[k], r = e.getBoundingClientRect(); return { x: r.left, y: r.top, b: r.width, h: r.height, plus: e.dataset.act === 'inc', klein: !!e.closest('.sm, .ex'), wer: wer12(e) }; };
+      window.wert18 = k => { const t = knoepfe18()[k].parentNode.querySelector('.val').textContent; return t === '·' ? null : Number(t); };
+      window.lage18 = () => [...document.querySelectorAll('.stp, .stp button')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top + scrollY, r.width, r.height].map(x => Math.round(x * 100) / 100).join(' ') + (e.matches('.val') ? ' ' + getComputedStyle(e).fontSize : '') + (e.matches('button') ? ' ' + getComputedStyle(e).backgroundColor : ''); });
+      window.flaeche18 = () => knoepfe18().map(e => mass12(e));
+    }"""
+    LUPE18 = """async ([png, links, oben, r]) => {
+      const bild = await createImageBitmap(await (await fetch('data:image/png;base64,' + png)).blob()), c = new OffscreenCanvas(bild.width, bild.height).getContext('2d', { willReadFrequently: true }); c.drawImage(bild, 0, 0);
+      const d = c.getImageData(0, 0, bild.width, bild.height).data, farbe = (x, y) => [0, 1, 2].map(i => d[(y * bild.width + x) * 4 + i]), weit = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      const mx = links * 4, my = oben * 4, x0 = Math.ceil(mx - r * 4), x1 = Math.floor(mx + r * 4), y0 = Math.ceil(my - r * 4), y1 = Math.floor(my + r * 4), zahl = new Map();
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const k = farbe(x, y).join(); zahl.set(k, (zahl.get(k) || 0) + 1); }
+      const grund = [...zahl].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number); let strich = grund; for (const k of zahl.keys()) { const f = k.split(',').map(Number); if (weit(f, grund) > weit(strich, grund)) strich = f; }
+      const an = (x, y) => weit(farbe(x, y), grund) > weit(strich, grund) / 2; let l = 1e9, re = -1, o = 1e9, u = -1;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (an(x, y)) { l = Math.min(l, x); re = Math.max(re, x + 1); o = Math.min(o, y); u = Math.max(u, y + 1); }
+      if (re < 0 || weit(strich, grund) < 60) return null;
+      let dick = 0; const arm = Math.round(l + (re - l) / 5); for (let y = o; y < u; y++) dick += an(arm, y); // Dicke des waagerechten Strichs, links vom senkrechten
+      return { dx: (l + re) / 2 / 4 - links, dy: (o + u) / 2 / 4 - oben, breit: (re - l) / 4, hoch: (u - o) / 4, dick: dick / 4, farbe: strich.join() }; }"""
+    def geraet18(breite=390, thema='dark', html=None, schrift=True):
+        c = b.new_context(viewport={'width': breite, 'height': 844}, device_scale_factor=4, has_touch=True, is_mobile=True, locale='de-DE', reduced_motion='reduce', service_workers='allow' if html is None and schrift else 'block'); c.set_default_timeout(5000)
+        if not schrift: c.route('**/fonts/**', lambda r: r.abort())
+        if html is not None: ersatz['/'] = (200, html.encode())
+        pg = c.new_page(); pg.js = []; pg.on('pageerror', lambda e: pg.js.append(str(e))); pg.goto(URL); ersatz.clear(); bau18(pg, thema); return pg
+    def bau18(pg, thema='dark'):
+        for x in (BAU, BAU10, BAU11, BAU12, BAU18): pg.evaluate(x)
+        pg.evaluate("t => { store.theme = t; applyTheme(); }", thema)
+    lupe18 = b.new_page()
+    def zeichen18(pg, k):
+        """Ein Knopf: Lage, Größe und Farbe des Zeichens. Der Ausschnitt beginnt auf einem ganzen Punkt, sonst rundet das Foto selbst."""
+        r = pg.evaluate('k => hin18(k)', k); return lies18(pg, r)
+    def lies18(pg, r):
+        x, y = int(r['x']) - 2, int(r['y']) - 2; foto = pg.screenshot(clip={'x': x, 'y': y, 'width': int(r['b']) + 6, 'height': int(r['h']) + 6})
+        m = lupe18.evaluate(LUPE18, [base64.b64encode(foto).decode(), r['x'] - x + r['b'] / 2, r['y'] - y + r['h'] / 2, min(r['b'], r['h']) * .35]); return r, m
+    def daneben18(r, m):
+        if not m: return f'{r["wer"]}: kein Zeichen zu sehen'
+        f = [f'{abs(m[a]):.2f} px zu weit {wort[m[a] > 0]}' for a, wort in (('dx', ('links', 'rechts')), ('dy', ('oben', 'unten'))) if abs(m[a]) > ZU18]; return f'{r["wer"]}: ' + ' und '.join(f) if f else ''
+    def paar18(minus, plus, klein):
+        """AK-3: Minus und Plus gleich breit, gleich dick, gleiche Farbe, höchstens 2 px größer oder kleiner als die Schriftzeichen bis 1.3.13 (gemessen 9,5 und 10,5 px, klein 8 und 9 px)"""
+        f = [f'Plus und Minus verschieden: {w} {plus[a]} und {minus[a]}' for a, w in (('breit', 'Breite'), ('dick', 'Dicke')) if abs(plus[a] - minus[a]) > .25] + ([] if plus['farbe'] == minus['farbe'] else ['Plus und Minus in verschiedener Farbe'])
+        return f + [f'{w} ist {m["breit"]} px breit, bisher {alt}' for w, m, alt in (('Minus', minus, 8 if klein else 9.5), ('Plus', plus, 9 if klein else 10.5)) if abs(m['breit'] - alt) > 2]
+    def schau18(pg, tun, anzahl):
+        """Alle Plus und Minus einer Ansicht. Liefert die Fehler und die größte Abweichung."""
+        pg.evaluate('() => { ' + tun + ' }'); pg.wait_for_timeout(80); n = pg.evaluate('knoepfe18().length'); f = [] if n == anzahl else [f'{n} Knöpfe statt {anzahl}']; alle = [zeichen18(pg, k) for k in range(n)]; f += [x for x in (daneben18(r, m) for r, m in alle) if x]
+        if all(m for _, m in alle): f += [f'{alle[k][0]["wer"]}: {x}' for k in range(0, n, 2) for x in paar18(alle[k][1], alle[k + 1][1], alle[k][0]['klein'])]
+        return f + pg.js[:1], max([max(abs(m['dx']), abs(m['dy'])) for _, m in alle if m] or [0])
+    def mitte18(was, pg, tun, anzahl):
+        f, w = schau18(pg, tun, anzahl); ok(not f, f'WB-013, {was}: {anzahl} Knöpfe, höchstens {w:.2f} px daneben' + (': ' + ' | '.join(f[:4]) + (f' und {len(f) - 4} weitere' if len(f) > 4 else '') if f else ''))
+    ORTE18 = [('Vorhersage, 3 Spieler, noch leer', 'spiel12({ n: 3, runden: 8, leer: true });', 6), ('Vorhersage, 3 Spieler', 'spiel12({ n: 3, runden: 8 });', 6), ('Vorhersage, 10 Spieler an der Obergrenze', 'spiel12({ n: 10, runden: 5, viel: true });', 20),
+              ('Stiche, 3 Spieler', "spiel12({ n: 3, runden: 8, phase: 'tricks' });", 6), ('Stiche, 10 Spieler an der Obergrenze', "spiel12({ n: 10, runden: 5, phase: 'tricks', viel: true });", 20),
+              ('Extrem, 3 Spieler', "spiel12({ ed: 'extreme', runden: 2 });", 18), ('Extrem, 5 Spieler, zweistellig', "spiel12({ ed: 'extreme', n: 5, runden: 2, viel: true });", 30),
+              ('Runde bearbeiten, 3 Spieler', 'spiel12({ n: 3, runden: 8 }); bearb12();', 12), ('Runde bearbeiten, 10 Spieler', 'spiel12({ n: 10, runden: 5 }); bearb12();', 40), ('Runde bearbeiten in Extrem', "spiel12({ ed: 'extreme', runden: 2 }); bearb12();", 18)]
+    def ansichten18():
+        for breite18 in (390, 320):
+            for thema18 in ('dark', 'light'):
+                pg = geraet18(breite18, thema18)
+                for was, tun, n in ORTE18: mitte18(f'AK-{2 if "Extrem" in was or "bearbeiten" in was else 1}: {was}, {breite18} px, {thema18}', pg, tun, n)
+                pg.context.close()
+    ansichten18()
+    def ohne_schrift18():
+        pg = geraet18(schrift=False); ok(pg.evaluate("![...document.fonts].some(f => f.status === 'loaded')"), 'WB-013, Randfall: Die Schrift ist wirklich nicht geladen')
+        for k in (1, 5, 7): mitte18(f'Randfall: Schrift nicht geladen, {ORTE18[k][0]}', pg, *ORTE18[k][1:])
+        pg.context.close()
+    ohne_schrift18()
+    def offline18():
+        pg = geraet18(); pg.evaluate('navigator.serviceWorker.ready.then(() => true)'); pg.wait_for_timeout(300); pg.context.set_offline(True); pg.reload(); bau18(pg); mitte18('Randfall: offline gestartet, ' + ORTE18[1][0], pg, *ORTE18[1][1:]); pg.context.close()
+    offline18()
+    def gedrueckt18():
+        pg = geraet18()
+        for was, tun, _ in (ORTE18[1], ORTE18[5], ORTE18[7]):
+            pg.evaluate('() => { ' + tun + ' }'); f = []
+            for k in (0, 1):
+                v = pg.evaluate('k => hin18(k)', k); pg.mouse.move(v['x'] + v['b'] / 2, v['y'] + v['h'] / 2); pg.mouse.down(); pg.wait_for_timeout(350); r, m = lies18(pg, pg.evaluate('k => kasten18(k)', k)); pg.mouse.up(); pg.wait_for_timeout(80)
+                f += [x for x in (daneben18(r, m), '' if r['b'] < v['b'] - 1 else f'{r["wer"]}: wird beim Drücken nicht kleiner') if x]
+            ok(not f, f'WB-013, Randfall: gedrückt bleibt das Zeichen in der Mitte, {was}' + (': ' + ' | '.join(f) if f else ''))
+        pg.context.close()
+    gedrueckt18()
+    def tippen18():
+        """AK-4: Mitte, Enden der Striche und Rand lösen genau einen Schritt aus"""
+        pg = geraet18()
+        for was, tun, k0 in [(ORTE18[1][0], ORTE18[1][1], 2), (ORTE18[3][0], ORTE18[3][1], 2), (ORTE18[5][0], ORTE18[5][1], 8), (ORTE18[7][0], ORTE18[7][1], 4), (ORTE18[9][0], ORTE18[9][1], 8)]:
+            pg.evaluate('() => { ' + tun + ' }'); f = []; r = pg.evaluate('k => hin18(k)', k0 + 1); rx, ry = r['b'] / 2 - 1.5, r['h'] / 2 - 1.5
+            if pg.evaluate('k => wert18(k)', k0) is None:  # aus „·“ macht der erste Tipp wie bisher 0
+                schnell(pg, [(r['x'] + r['b'] / 2, r['y'] + r['h'] / 2)], 50); x = pg.evaluate('k => wert18(k)', k0); x == 0 or f.append(f'aus „·“ wird {x}')
+            for wo, x, y in [('Mitte', 0, 0), ('linkes Ende', -4.5, 0), ('rechtes Ende', 4.5, 0), ('oberes Ende', 0, -4.5), ('unteres Ende', 0, 4.5), ('Rand links', -rx, 0), ('Rand rechts', rx, 0), ('Rand oben', 0, -ry), ('Rand unten', 0, ry)]:
+                for k, schritt in ((k0 + 1, 1), (k0, -1)):
+                    r = pg.evaluate('k => hin18(k)', k); vorher = pg.evaluate('k => wert18(k)', k); pg.touchscreen.tap(r['x'] + r['b'] / 2 + x, r['y'] + r['h'] / 2 + y); pg.wait_for_timeout(60); nachher = pg.evaluate('k => wert18(k)', k)
+                    if nachher != vorher + schritt: f.append(f'{r["wer"]}, {wo}: aus {vorher} wird {nachher}')
+            r = pg.evaluate('k => hin18(k)', k0 + 1); pg.evaluate('k => wert18(k)', k0) and f.append('steht danach nicht auf 0'); schnell(pg, [(r['x'] + r['b'] / 2, r['y'] + r['h'] / 2)] * 5, 50); x = pg.evaluate('k => wert18(k)', k0)
+            if x != 5: f.append(f'fünfmal schnell Plus ergibt {x}')
+            n = pg.evaluate('knoepfe18().length') // 2; namen = [pg.locator('#layer' if 'bearbeiten' in was else '#app').get_by_role('button', name=w, exact=True).count() for w in ('mehr', 'weniger')]
+            if namen != [n, n]: f.append(f'AK-5: „mehr“ und „weniger“ {namen} mal statt je {n}')
+            if pg.evaluate("knoepfe18().some(e => e.textContent.trim() || [...e.children].some(x => x.getAttribute('aria-hidden') !== 'true'))"): f.append('AK-5: Das Zeichen wird zusätzlich vorgelesen')
+            ok(not f and not pg.js, f'WB-013, AK-4 und AK-5: {was}' + (': ' + ' | '.join((f + pg.js)[:4]) if f or pg.js else ''))
+        pg.context.close()
+    tippen18()
+    # AK-7: Gegenprobe. Mit Textzeichen wie bis 1.3.13 muss jede Ansicht auffallen. AK-3: Knöpfe, Zahlen und Tippflächen liegen dabei genau gleich.
+    def gegenprobe18():
+        text = seite; einmal = []
+        for x, y in [('${zeichen(I.minus)}', '−'), ('${zeichen(I.plus)}', '+'), ('place-items:center;box-shadow:0 1px 2px rgba(0,0,0,.06)}', 'place-items:center;font-size:21px;font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.06)}'), ('.stp.sm button:not(.val){width:34px;height:34px}', '.stp.sm button:not(.val){width:34px;height:34px;font-size:18px}'), ('width:100%;height:36px;border-radius:999px}', 'width:100%;height:36px;border-radius:999px;font-size:18px}')]: einmal.append(text.count(x)); text = text.replace(x, y)
+        ok(einmal == [1] * 5, f'WB-013, AK-7: Die Gegenprobe findet ihre Stellen {einmal if einmal != [1] * 5 else ""}'.strip())
+        for breite18 in (390, 320):
+            neu, alt = geraet18(breite18), geraet18(breite18, html=text)
+            for was, tun, n in ORTE18:
+                if breite18 == 390 and '3 Spieler' in was and 'leer' not in was or was == ORTE18[9][0] and breite18 == 390: f, w = schau18(alt, tun, n); ok(sum('px zu weit unten' in x for x in f) == n, f'WB-013, AK-7: Textzeichen fallen auf, {was} ({f[0] if f else "nichts"})')
+                lage = []
+                for pg in (neu, alt): pg.evaluate('() => { ' + tun + ' }'); pg.wait_for_timeout(60); lage.append([pg.evaluate('lage18()'), pg.evaluate('flaeche18()')])
+                ok(lage[0] == lage[1] and len(lage[0][1]) == n, f'WB-013, AK-3 und AK-4: {was}, {breite18} px: Knöpfe, Zahlen und Tippflächen wie in der Version davor' + ('' if lage[0] == lage[1] else f' ({next((x for x in zip(lage[0][0] + lage[0][1], lage[1][0] + lage[1][1]) if x[0] != x[1]), "")})'))
+            neu.context.close(); alt.context.close()
+    gegenprobe18()
+    if BILDER:
+        def bilder18():
+            BILDER.mkdir(parents=True, exist_ok=True)
+            for thema18 in ('dark', 'light'):
+                for breite18 in (390, 320):
+                    pg = geraet18(breite18, thema18)
+                    for name18, k in [('vorhersage', 1), ('stiche', 3), ('extrem', 5), ('bearbeiten', 7)]: pg.evaluate('() => { ' + ORTE18[k][1] + ' scrollTo(0, 0); }'); pg.wait_for_timeout(300); pg.evaluate("() => { const s = document.querySelector('#layer .sh'); if (s) s.scrollTo(0, 0); }"); pg.screenshot(path=str(BILDER / f'wb013_{thema18}_{breite18}_{name18}.png'))
+                    pg.context.close()
+        bilder18()
+    lupe18.close()
     b.close()
 print(f'\n{len(fehler)} Fehler' if fehler else '\nAlles grün'); sys.exit(1 if fehler else 0)
